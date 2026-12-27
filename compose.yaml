@@ -1,0 +1,219 @@
+name: sap-utilities-integration-monitor
+
+x-app: &app
+  image: sap-utilities-integration-monitor-api:0.1.0
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 20s
+
+x-app-environment: &app-environment
+  ENVIRONMENT: ${ENVIRONMENT:-local}
+  DEMO_MODE: ${DEMO_MODE:-true}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DATABASE_URL: postgresql+asyncpg://suim:${POSTGRES_PASSWORD:?Run python3 scripts/init_demo.py first}@db:5432/suim
+  SOURCE_TOKEN_PEPPER: ${SOURCE_TOKEN_PEPPER:?Run python3 scripts/init_demo.py first}
+  DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD-}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  SIMULATOR_URL: http://simulator:8090
+  SIMULATOR_TOKEN: ${SIMULATOR_TOKEN:?Run python3 scripts/init_demo.py first}
+  AI_PROVIDER: ${AI_PROVIDER:-rules}
+  AI_EXTERNAL_ENABLED: ${AI_EXTERNAL_ENABLED:-false}
+  OLLAMA_URL: ${OLLAMA_URL-}
+  OLLAMA_MODEL: ${OLLAMA_MODEL-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY-}
+  OPENAI_MODEL: ${OPENAI_MODEL-}
+  SEMANTIC_SEARCH_ENABLED: ${SEMANTIC_SEARCH_ENABLED:-false}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+  CPI_LIVE_ENABLED: ${CPI_LIVE_ENABLED:-false}
+  CPI_BASE_URL: ${CPI_BASE_URL-}
+  CPI_BEARER_TOKEN: ${CPI_BEARER_TOKEN-}
+
+x-monitoring: &monitoring
+  profiles: [observability]
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+x-after-migration: &after-migration
+  db: { condition: service_healthy }
+  migrate: { condition: service_completed_successfully }
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: suim
+      POSTGRES_DB: suim
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 scripts/init_demo.py first}
+    volumes: [db-data:/var/lib/postgresql/data]
+    networks: [data]
+    stop_grace_period: 30s
+    healthcheck:
+      # Over TCP, because the temporary server of the first start listens on the socket only.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, suim, -d, suim]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    <<: *app
+    build: { context: ., dockerfile: backend/Dockerfile }
+    restart: "no"
+    command: [alembic, upgrade, head]
+    environment: *app-environment
+    networks: [data]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *app
+    environment: *app-environment
+    volumes: ["./imports:/app/imports:ro"]
+    networks: [data, front, monitoring]
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    depends_on: *after-migration
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: [python, -m, app.workers.worker]
+    environment: *app-environment
+    networks: [data, front, monitoring]
+    depends_on:
+      <<: *after-migration
+      simulator: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, python, -m, app.workers.health, processing, collecting]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  scheduler:
+    <<: *app
+    command: [python, -m, app.workers.scheduler]
+    environment: *app-environment
+    networks: [data, monitoring]
+    depends_on: *after-migration
+    healthcheck:
+      test: [CMD, python, -m, app.workers.health, scheduler]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  simulator:
+    <<: *app
+    working_dir: /app
+    command: [uvicorn, "simulator.main:app", --host, 0.0.0.0, --port, "8090", --no-access-log]
+    environment:
+      SIMULATOR_TOKEN: ${SIMULATOR_TOKEN:?Run python3 scripts/init_demo.py first}
+    networks: [front]
+    # Only for the image: the simulator itself needs no database.
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    image: sap-utilities-integration-monitor-web:0.1.0
+    build: ./frontend
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp, /app/.next/cache]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    networks: [front]
+    ports: ["127.0.0.1:${WEB_PORT:-3000}:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Optional: docker compose --profile observability up -d --wait
+  otel-collector:
+    <<: *monitoring
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: [--config=/etc/otel-collector.yaml]
+    volumes: ["./infra/otel-collector.yaml:/etc/otel-collector.yaml:ro"]
+    networks: [monitoring]
+
+  prometheus:
+    <<: *monitoring
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [monitoring]
+    depends_on: [otel-collector]
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  grafana:
+    <<: *monitoring
+    image: grafana/grafana:13.4.1
+    tmpfs: [/tmp, /var/lib/grafana]
+    environment:
+      # Read-only for everyone on this computer, and no account at all, so there is no default password.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/dashboards/operations.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_USERS_DEFAULT_THEME: light
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/dashboards:ro
+    networks: [monitoring, front]
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3002}:3000"]
+    depends_on:
+      prometheus: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -q, --spider, "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+networks:
+  # The database has no way out and is not published to the host.
+  data: { internal: true }
+  front:
+  # Metrics only. The collector has no way to the database.
+  monitoring: { internal: true }
+
+volumes:
+  db-data:
+  prometheus-data:

@@ -1,0 +1,1602 @@
+[
+ {
+  "archive_key": "ARC-2025-001",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Name des Anschlussnutzers und Marktlokation passten nicht zusammen.",
+  "solution": "Kundendaten geprüft, Schreibweise berichtigt und Anmeldung bestätigt bekommen.",
+  "closed_at": "2025-05-17T21:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-002",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen des SAP-Protokolls",
+  "summary": "Ein Verbindungsabbruch verhinderte die Empfangsbestätigung.",
+  "solution": "Verbindung stabilisiert und Zähler eine Woche beobachtet.",
+  "closed_at": "2025-05-18T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-003",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Die Gerätenummer enthielt ein vorangestelltes Herstellerkürzel.",
+  "solution": "Umsetzung des Kürzels ergänzt und mit fünf Geräten geprüft.",
+  "closed_at": "2025-05-20T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-004",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Das Protokoll enthielt nur eine allgemeine Fehlermeldung.",
+  "solution": "Ausführlichere Protokollierung eingeschaltet und Ursache beim nächsten Auftreten belegt.",
+  "closed_at": "2025-05-21T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-005",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Am Tag der Zeitumstellung wurde eine doppelte Stunde als Sprung gewertet.",
+  "solution": "Zeitstempel mit Verschiebung zur Weltzeit übernommen und Reihe erneut geprüft.",
+  "closed_at": "2025-05-22T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-006",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Adressänderung",
+  "summary": "Ein Dezimalkomma wurde als Tausendertrennzeichen gelesen.",
+  "solution": "Zahlenformat im Mapping festgelegt und Werte erneut verglichen.",
+  "closed_at": "2025-05-23T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-007",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Bezug und Einspeisung derselben Anlage wurden als zwei Treffer gemeldet.",
+  "solution": "Energierichtung in der Anfrage ergänzt und die Marktlokation für den Bezug übernommen.",
+  "closed_at": "2025-05-24T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-008",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Eine Bereinigung entfernte führende Nullen und verwarf danach den Wert als ungültig.",
+  "solution": "Datentyp der Zwischenablage auf Text gestellt und mit drei Testfällen bestätigt.",
+  "closed_at": "2025-05-25T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-009",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Zum gewünschten Datum bestand noch ein laufender Vertrag des Vorversorgers.",
+  "solution": "Lieferbeginn auf den ersten möglichen Tag verschoben und neu angemeldet.",
+  "closed_at": "2025-05-26T09:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-010",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Der Vorversorger hatte die Abmeldung noch nicht bestätigt.",
+  "solution": "Klärung über den Netzbetreiber angestoßen und die Bestätigung am Folgetag erhalten.",
+  "closed_at": "2025-05-27T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-011",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen des SAP-Protokolls",
+  "summary": "Das Kennwort des technischen Benutzers war abgelaufen.",
+  "solution": "Zugangsdaten über den Geheimnisspeicher erneuert und Quelle vollständig nachgelesen.",
+  "closed_at": "2025-05-28T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-012",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Der Partner hatte das neue Zertifikat noch nicht übernommen.",
+  "solution": "Austauschtermin abgestimmt und erste Übertragung gemeinsam kontrolliert.",
+  "closed_at": "2025-05-29T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-013",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Adressänderung",
+  "summary": "Der Partner führte einen neuen Code vor dem vereinbarten Termin ein.",
+  "solution": "Bedeutung schriftlich bestätigen lassen und Umsetzung ergänzt.",
+  "closed_at": "2025-05-30T23:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-014",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Der Absender war für das geänderte Feld nicht verantwortlich.",
+  "solution": "Änderung über den verantwortlichen Marktpartner veranlasst.",
+  "closed_at": "2025-05-31T21:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-015",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Ein Umzug auf eine neue Adresse war nicht mitgeteilt worden.",
+  "solution": "Neue Adresse geprüft und Verbindung im Quellsystem umgestellt.",
+  "closed_at": "2025-06-02T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-016",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Ein Netzwerkgerät trennte lange Verbindungen vorzeitig.",
+  "solution": "Einstellung durch den IT-Betrieb geändert und mit Testnachrichten bestätigt.",
+  "closed_at": "2025-06-02T21:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-017",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Der Netzbetreiber prüfte ein bereits belegtes Datum manuell.",
+  "solution": "Alternatives Datum mit dem Vertrieb abgestimmt und bestätigt bekommen.",
+  "closed_at": "2025-06-04T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-018",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Adressänderung",
+  "summary": "Groß- und Kleinschreibung des Codes wich ab.",
+  "solution": "Vergleich vereinheitlicht und die Tabelle auf Dubletten geprüft.",
+  "closed_at": "2025-06-05T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-019",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Die ursprüngliche Anfrage stammte aus einem abgelösten System.",
+  "solution": "Vorgang aus der Übergabeliste nachgetragen und die Antwort mit Begründung zugeordnet.",
+  "closed_at": "2025-06-06T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-020",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Ein Sonderweg für manuell angelegte Kunden kannte die Übernahme der MaLo-ID nicht.",
+  "solution": "Sonderweg an den Standardablauf angeglichen und offene Fälle einzeln nachbearbeitet.",
+  "closed_at": "2025-06-07T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-021",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Der Partner aktualisierte seine Software während der Geschäftszeit.",
+  "solution": "Wartungsfenster vereinbart und Zustellung bestätigt.",
+  "closed_at": "2025-06-08T16:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-022",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Die Hausnummer wurde ohne Buchstabenzusatz übertragen.",
+  "solution": "Zusatzfeld in der Kundenerfassung verpflichtend gemacht und Anfrage wiederholt gestellt.",
+  "closed_at": "2025-06-09T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-023",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Die Bestätigung kam über einen alten Verbindungsweg.",
+  "solution": "Partner stellte auf den vereinbarten Weg um. Die Bestätigung wurde nachgeliefert.",
+  "closed_at": "2025-06-10T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-024",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Eine Kennung verlor führende Nullen.",
+  "solution": "Feld durchgehend als Text behandelt und Fehlerfälle nachbearbeitet.",
+  "closed_at": "2025-06-11T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-025",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen des SAP-Protokolls",
+  "summary": "Nach einem Neustart wurde der letzte Tag erneut übertragen.",
+  "solution": "Verhalten dokumentiert. Eine Bearbeitung war nicht nötig.",
+  "closed_at": "2025-06-12T23:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-026",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Eine Prüfung beim Partner lief vor der Empfangsbestätigung.",
+  "solution": "Partner bestätigt den Empfang jetzt vor der inhaltlichen Prüfung.",
+  "closed_at": "2025-06-14T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-027",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Die Anmeldung war im Postfach des Partners als Dublette markiert.",
+  "solution": "Partner prüfte die Fassung und antwortete auf die berichtigte Anmeldung.",
+  "closed_at": "2025-06-14T23:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-028",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Eine neue Wärmepumpe verdoppelte den Verbrauch.",
+  "solution": "Kundenangabe bestätigt und Vergleichswert für die Prüfung angepasst.",
+  "closed_at": "2025-06-16T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-029",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Die Folgeanfrage startete, bevor die Antwort gespeichert war. Das Feld blieb leer.",
+  "solution": "Startbedingung im Ablauf geändert. Die Anmeldung wartet jetzt auf die gespeicherte Antwort.",
+  "closed_at": "2025-06-17T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-030",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Mehrere Folgefehler verdeckten den ersten Fehler.",
+  "solution": "Verlauf rückwärts geprüft und den ersten Fehler einem gesperrten Datensatz zugeordnet.",
+  "closed_at": "2025-06-18T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-031",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Der Netzbetreiber hatte geantwortet, die Antwort lag aber in den offenen Zuordnungen.",
+  "solution": "Antwort zugeordnet und die abweichende Referenz mit dem Partner geklärt.",
+  "closed_at": "2025-06-19T08:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-032",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Adressänderung",
+  "summary": "Eine Kennung verlor führende Nullen.",
+  "solution": "Feld durchgehend als Text behandelt und Fehlerfälle nachbearbeitet.",
+  "closed_at": "2025-06-20T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-033",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "In der Anfrage fehlte der Wohnungszusatz eines Mehrfamilienhauses.",
+  "solution": "Zusatz beim Vertrieb erfragt und präzisierte Anfrage gestellt. Es blieb genau ein Treffer.",
+  "closed_at": "2025-06-21T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-034",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Die Anfrage lag beim Netzbetreiber in einer manuellen Klärung.",
+  "solution": "Bearbeitungsstand telefonisch erfragt. Die Antwort traf am selben Tag ein.",
+  "closed_at": "2025-06-22T10:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-035",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Eine Lastspitze am Monatsanfang überforderte das Partnersystem.",
+  "solution": "Sendezeiten mit dem Partner entzerrt.",
+  "closed_at": "2025-06-23T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-036",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Das gewünschte Datum lag außerhalb des zulässigen Zeitraums.",
+  "solution": "Datum mit dem Vertrieb berichtigt. Die neue Anmeldung wurde bestätigt.",
+  "closed_at": "2025-06-24T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-037",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Der Auftrag für die regelmäßige Lieferung war ausgelaufen.",
+  "solution": "Auftrag verlängert und den fehlenden Zeitraum nachgefordert.",
+  "closed_at": "2025-06-25T15:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-038",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Ein Partner meldete einen intern vergebenen Code.",
+  "solution": "Übersetzungstabelle des Partners angefordert und den Fall aufgeklärt.",
+  "closed_at": "2025-06-26T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-039",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung für einen Neukunden",
+  "summary": "Die Anfrage lag beim Netzbetreiber in einer manuellen Klärung.",
+  "solution": "Bearbeitungsstand telefonisch erfragt. Die Antwort traf am selben Tag ein.",
+  "closed_at": "2025-06-28T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-040",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Die Erinnerung zur Erneuerung ging an ein stillgelegtes Postfach.",
+  "solution": "Zertifikat erneuert und die Erinnerung auf ein Teampostfach umgestellt.",
+  "closed_at": "2025-06-28T23:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-041",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Eine falsche Systemzeit ließ ein gültiges Zertifikat abgelaufen erscheinen.",
+  "solution": "Zeitabgleich des Servers wiederhergestellt.",
+  "closed_at": "2025-06-30T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-042",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Das Kommunikationsmodul des Zählers war ohne Verbindung.",
+  "solution": "Messstellenbetreiber las den Zähler vor Ort aus und lieferte die Werte nach.",
+  "closed_at": "2025-07-01T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-043",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung für einen Neukunden",
+  "summary": "Nach einer Zusammenlegung zweier Wohnungen waren beide Marktlokationen noch aktiv.",
+  "solution": "Netzbetreiber legte die nicht mehr genutzte Marktlokation still und antwortete erneut.",
+  "closed_at": "2025-07-02T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-044",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen des SAP-Protokolls",
+  "summary": "Eine Wartung dauerte länger als angekündigt.",
+  "solution": "Ende der Wartung abgewartet, erneut gelesen und auf Lücken geprüft.",
+  "closed_at": "2025-07-03T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-045",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Der Partner hatte die Nachricht trotz Zeitüberschreitung angenommen.",
+  "solution": "Eingang bestätigen lassen und nicht erneut gesendet.",
+  "closed_at": "2025-07-04T10:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-046",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Der Empfänger verarbeitet Änderungen nur einmal nachts.",
+  "solution": "Verarbeitungszeit dokumentiert und interne Frist mit dem Fachbereich neu bewertet.",
+  "closed_at": "2025-07-05T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-047",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Ein Dezimalkomma wurde als Tausendertrennzeichen gelesen.",
+  "solution": "Zahlenformat im Mapping festgelegt und Werte erneut verglichen.",
+  "closed_at": "2025-07-06T14:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-048",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Eine neue Wärmepumpe verdoppelte den Verbrauch.",
+  "solution": "Kundenangabe bestätigt und Vergleichswert für die Prüfung angepasst.",
+  "closed_at": "2025-07-07T16:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-049",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Adressänderung",
+  "summary": "Das Gültigkeitsdatum lag vor dem Beginn der Zuordnung.",
+  "solution": "Datum berichtigt und die Änderung erneut eingereicht. Sie wurde angenommen.",
+  "closed_at": "2025-07-08T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-050",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Die MeLo-ID stand in einem Kommentarfeld statt im Pflichtfeld.",
+  "solution": "Zuordnung mit dem Absender berichtigt und die nächste Lieferung geprüft.",
+  "closed_at": "2025-07-10T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-051",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Ein Leerstand senkte den Verbrauch unter die untere Grenze.",
+  "solution": "Leerstand durch den Vertrieb bestätigt und Werte freigegeben.",
+  "closed_at": "2025-07-11T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-052",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Zwei Portale lieferten dieselbe Messlokation mit verschobenen Zeitstempeln.",
+  "solution": "Führendes Portal festgelegt und die zweite Lieferung abgestellt.",
+  "closed_at": "2025-07-12T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-053",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Ein Ersatzgerät wurde ohne Stammdaten eingebaut.",
+  "solution": "Gerätestammdaten nachgefordert und Zuordnung bestätigt.",
+  "closed_at": "2025-07-13T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-054",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen des SAP-Protokolls",
+  "summary": "Die Namensauflösung lieferte eine alte Adresse.",
+  "solution": "Eintrag berichtigt. Danach waren alle Lesevorgänge erfolgreich.",
+  "closed_at": "2025-07-14T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-055",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Die Anmeldung war im Postfach des Partners als Dublette markiert.",
+  "solution": "Partner prüfte die Fassung und antwortete auf die berichtigte Anmeldung.",
+  "closed_at": "2025-07-15T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-056",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Das Mapping übernahm die MaLo-ID nicht aus der Antwort, weil das Quellfeld umbenannt worden war.",
+  "solution": "Feldzuordnung ergänzt, neue Fassung der Anmeldung geprüft und Bestätigung abgewartet.",
+  "closed_at": "2025-07-16T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-057",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Sehr große Nachrichten überschritten die Wartezeit.",
+  "solution": "Nachrichten aufgeteilt und Wartezeit gemeinsam angepasst.",
+  "closed_at": "2025-07-17T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-058",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Der Code stammte aus einer Eigenentwicklung und war nicht dokumentiert.",
+  "solution": "Bedeutung mit der Entwicklung geklärt und dokumentiert.",
+  "closed_at": "2025-07-18T15:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-059",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung für einen Neukunden",
+  "summary": "Die Anfrage ging an einen Netzbetreiber, der für das Netzgebiet nicht zuständig ist.",
+  "solution": "Zuständigkeit anhand des Netzgebiets berichtigt und neuen Vorgang eröffnet.",
+  "closed_at": "2025-07-19T12:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-060",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Ein gesperrter Kundenvertrag verhinderte das Speichern der Werte.",
+  "solution": "Sperre durch den Fachbereich aufgehoben und Paket im Zielsystem verarbeitet.",
+  "closed_at": "2025-07-20T15:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-061",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Das Gerät war einer falschen Messlokation zugeordnet.",
+  "solution": "Zuordnung nach Bestätigung des Messstellenbetreibers berichtigt.",
+  "closed_at": "2025-07-21T22:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-062",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Eine Wartung beim Partner verzögerte alle Antworten.",
+  "solution": "Wartungsende abgewartet und Eingang aller Antworten kontrolliert.",
+  "closed_at": "2025-07-22T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-063",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Der Partner hatte eine ungeplante Störung.",
+  "solution": "Partner informiert. Zustellung lief nach der Behebung im Quellsystem weiter.",
+  "closed_at": "2025-07-24T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-064",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen des SAP-Protokolls",
+  "summary": "Das Quellsystem überschrieb den Status, ohne eine neue ID zu vergeben.",
+  "solution": "Quelle vergibt je Statuswechsel eine neue ID. Richtige Fassung nachgeliefert.",
+  "closed_at": "2025-07-25T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-065",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Ein veralteter Code wurde aus einem Altsystem übernommen.",
+  "solution": "Quelle auf den gültigen Code umgestellt und Bestand berichtigt.",
+  "closed_at": "2025-07-26T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-066",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Der neue Wert widersprach einem Pflichtfeld desselben Datensatzes.",
+  "solution": "Beide Felder gemeinsam geändert und bestätigt bekommen.",
+  "closed_at": "2025-07-27T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-067",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Eine manuelle Nachlieferung enthielt nur die Zählernummer.",
+  "solution": "Vollständige Lieferung angefordert und die unvollständige verworfen.",
+  "closed_at": "2025-07-28T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-068",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung für einen Neukunden",
+  "summary": "Die Postleitzahl enthielt einen Zahlendreher aus dem Papiervertrag.",
+  "solution": "Postleitzahl berichtigt und eine Prüfung gegen das Ortsverzeichnis eingeführt.",
+  "closed_at": "2025-07-29T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-069",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Nach einer Zusammenlegung zweier Wohnungen waren beide Marktlokationen noch aktiv.",
+  "solution": "Netzbetreiber legte die nicht mehr genutzte Marktlokation still und antwortete erneut.",
+  "closed_at": "2025-07-30T08:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-070",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen des SAP-Protokolls",
+  "summary": "Test und Produktion schrieben in dasselbe Protokoll.",
+  "solution": "Protokolle getrennt und die fremden Einträge ausgeschlossen.",
+  "closed_at": "2025-07-31T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-071",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen des SAP-Protokolls",
+  "summary": "Der Speicher des Quellsystems war voll.",
+  "solution": "Betrieb schaffte Platz. Protokolle wurden ohne Lücke nachgelesen.",
+  "closed_at": "2025-08-01T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-072",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen des SAP-Protokolls",
+  "summary": "Eine manuelle Korrektur änderte ein bereits geliefertes Ereignis.",
+  "solution": "Korrekturen werden als eigenes Ereignis erfasst.",
+  "closed_at": "2025-08-02T14:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-073",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Das gewünschte Datum lag außerhalb des zulässigen Zeitraums.",
+  "solution": "Datum mit dem Vertrieb berichtigt. Die neue Anmeldung wurde bestätigt.",
+  "closed_at": "2025-08-04T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-074",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Ein gesperrter Kundenvertrag verhinderte das Speichern der Werte.",
+  "solution": "Sperre durch den Fachbereich aufgehoben und Paket im Zielsystem verarbeitet.",
+  "closed_at": "2025-08-05T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-075",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Sehr große Nachrichten überschritten die Wartezeit.",
+  "solution": "Nachrichten aufgeteilt und Wartezeit gemeinsam angepasst.",
+  "closed_at": "2025-08-06T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-076",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Die Bestätigung kam über einen alten Verbindungsweg.",
+  "solution": "Partner stellte auf den vereinbarten Weg um. Die Bestätigung wurde nachgeliefert.",
+  "closed_at": "2025-08-07T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-077",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Der Wandlerfaktor war nach einem Umbau nicht angepasst.",
+  "solution": "Faktor berichtigt und den Zeitraum neu geliefert bekommen.",
+  "closed_at": "2025-08-08T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-078",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Der Empfänger führte bereits einen neueren Stand.",
+  "solution": "Eigenen Stand angeglichen und den Vorgang begründet beendet.",
+  "closed_at": "2025-08-09T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-079",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Dieselbe Änderung war bereits durch einen anderen Vorgang bestätigt.",
+  "solution": "Doppelten Vorgang nach Vergleich der Stände begründet beendet.",
+  "closed_at": "2025-08-10T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-080",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Der Code stammte aus einer Eigenentwicklung und war nicht dokumentiert.",
+  "solution": "Bedeutung mit der Entwicklung geklärt und dokumentiert.",
+  "closed_at": "2025-08-11T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-081",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Das Paket war größer als die eingestellte Obergrenze.",
+  "solution": "Lieferung in Monatspakete geteilt und Grenze dokumentiert.",
+  "closed_at": "2025-08-12T10:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-082",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Bei virtuellen Messlokationen fehlte die Kennung in den Stammdaten.",
+  "solution": "Kennung mit dem Netzbetreiber abgestimmt und hinterlegt.",
+  "closed_at": "2025-08-13T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-083",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Ein Leerstand senkte den Verbrauch unter die untere Grenze.",
+  "solution": "Leerstand durch den Vertrieb bestätigt und Werte freigegeben.",
+  "closed_at": "2025-08-14T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-084",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Ein Code für eine Sonderkundengruppe fehlte in der Tabelle.",
+  "solution": "Eintrag nach fachlicher Freigabe hinzugefügt.",
+  "closed_at": "2025-08-15T16:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-085",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen eines Partnerportals",
+  "summary": "Der technische Benutzer war nach Fehlversuchen eines anderen Dienstes gesperrt.",
+  "solution": "Benutzer entsperrt und jedem Dienst einen eigenen Zugang gegeben.",
+  "closed_at": "2025-08-17T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-086",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung für einen Neukunden",
+  "summary": "Der Netzbetreiber hatte geantwortet, die Antwort lag aber in den offenen Zuordnungen.",
+  "solution": "Antwort zugeordnet und die abweichende Referenz mit dem Partner geklärt.",
+  "closed_at": "2025-08-17T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-087",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung für einen Neukunden",
+  "summary": "Eine Straßenumbenennung war nur auf einer Seite erfasst.",
+  "solution": "Alte Bezeichnung als Hinweis ergänzt. Der Netzbetreiber berichtigte seine Stammdaten.",
+  "closed_at": "2025-08-19T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-088",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen eines Partnerportals",
+  "summary": "Das Kennwort des technischen Benutzers war abgelaufen.",
+  "solution": "Zugangsdaten über den Geheimnisspeicher erneuert und Quelle vollständig nachgelesen.",
+  "closed_at": "2025-08-19T23:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-089",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Adressänderung",
+  "summary": "Ein Freitext überschritt die zulässige Länge.",
+  "solution": "Text im Quellsystem gekürzt und eine Längenprüfung vorgeschaltet.",
+  "closed_at": "2025-08-21T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-090",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Eine falsche Systemzeit ließ ein gültiges Zertifikat abgelaufen erscheinen.",
+  "solution": "Zeitabgleich des Servers wiederhergestellt.",
+  "closed_at": "2025-08-22T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-091",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Ein geplanter Zählerwechsel verschob die Lieferung um einen Tag.",
+  "solution": "Wechseltermin im Vorgang vermerkt und Lieferung am Folgetag geprüft.",
+  "closed_at": "2025-08-23T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-092",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Ein paralleler Abrechnungslauf hielt die Datensätze belegt.",
+  "solution": "Laufzeiten entzerrt und das Paket nach dem Abrechnungslauf verarbeitet.",
+  "closed_at": "2025-08-24T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-093",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen eines Partnerportals",
+  "summary": "Eine Wartung dauerte länger als angekündigt.",
+  "solution": "Ende der Wartung abgewartet, erneut gelesen und auf Lücken geprüft.",
+  "closed_at": "2025-08-25T14:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-094",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Ein Zählerwechsel war noch nicht im Zielsystem erfasst.",
+  "solution": "Wechselmeldung nachgetragen und wartende Pakete verarbeitet.",
+  "closed_at": "2025-08-26T15:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-095",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Der Partner aktualisierte seine Software während der Geschäftszeit.",
+  "solution": "Wartungsfenster vereinbart und Zustellung bestätigt.",
+  "closed_at": "2025-08-27T16:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-096",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Adressänderung",
+  "summary": "Der Absender war für das geänderte Feld nicht verantwortlich.",
+  "solution": "Änderung über den verantwortlichen Marktpartner veranlasst.",
+  "closed_at": "2025-08-28T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-097",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung für einen Neukunden",
+  "summary": "Die Referenz wurde beim Partner nach zwanzig Zeichen abgeschnitten.",
+  "solution": "Feldlänge mit dem Partner abgestimmt und betroffene Antworten einzeln belegt.",
+  "closed_at": "2025-08-30T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-098",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen des SAP-Protokolls",
+  "summary": "Die Quelle wiederholte Zustellungen wegen einer zu kurzen Wartezeit.",
+  "solution": "Wartezeit erhöht. Die Zahl der Wiederholungen ging zurück.",
+  "closed_at": "2025-08-30T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-099",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Das Portal füllte die MeLo-ID nur bei neuen Verträgen.",
+  "solution": "Portalbetreiber ergänzte das Feld und lieferte die Pakete erneut.",
+  "closed_at": "2025-08-31T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-100",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Adressänderung",
+  "summary": "Die Antwort wurde vom Empfänger an einen veralteten Ansprechpartner gesendet.",
+  "solution": "Partnerdaten berichtigt und die Antwort erneut angefordert.",
+  "closed_at": "2025-09-02T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-101",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Der Partner hatte das neue Zertifikat noch nicht übernommen.",
+  "solution": "Austauschtermin abgestimmt und erste Übertragung gemeinsam kontrolliert.",
+  "closed_at": "2025-09-03T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-102",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Das Mapping übernahm die MaLo-ID nicht aus der Antwort, weil das Quellfeld umbenannt worden war.",
+  "solution": "Feldzuordnung ergänzt, neue Fassung der Anmeldung geprüft und Bestätigung abgewartet.",
+  "closed_at": "2025-09-04T10:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-103",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Zwei Anfragen nutzten versehentlich dieselbe Korrelationskennung.",
+  "solution": "Vergabe der Kennung im Quellsystem berichtigt und die Antwort nach Rückfrage zugeordnet.",
+  "closed_at": "2025-09-05T12:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-104",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen eines Partnerportals",
+  "summary": "Eine manuelle Korrektur änderte ein bereits geliefertes Ereignis.",
+  "solution": "Korrekturen werden als eigenes Ereignis erfasst.",
+  "closed_at": "2025-09-06T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-105",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Ein Ersatzgerät wurde ohne Stammdaten eingebaut.",
+  "solution": "Gerätestammdaten nachgefordert und Zuordnung bestätigt.",
+  "closed_at": "2025-09-07T09:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-106",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Das Gerät war einer falschen Messlokation zugeordnet.",
+  "solution": "Zuordnung nach Bestätigung des Messstellenbetreibers berichtigt.",
+  "closed_at": "2025-09-08T10:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-107",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Adressänderung",
+  "summary": "Ein veralteter Code wurde aus einem Altsystem übernommen.",
+  "solution": "Quelle auf den gültigen Code umgestellt und Bestand berichtigt.",
+  "closed_at": "2025-09-09T12:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-108",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Ein Datum wurde im Format Tag Monat Jahr statt als ISO-Datum übergeben.",
+  "solution": "Umwandlung des Datums ergänzt und mit Grenzfällen geprüft.",
+  "closed_at": "2025-09-10T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-109",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Mehrere Folgefehler verdeckten den ersten Fehler.",
+  "solution": "Verlauf rückwärts geprüft und den ersten Fehler einem gesperrten Datensatz zugeordnet.",
+  "closed_at": "2025-09-12T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-110",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Groß- und Kleinschreibung des Codes wich ab.",
+  "solution": "Vergleich vereinheitlicht und die Tabelle auf Dubletten geprüft.",
+  "closed_at": "2025-09-12T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-111",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen des SAP-Protokolls",
+  "summary": "Der Zähler für Ereignisse begann nach einem Neustart erneut bei eins.",
+  "solution": "Startzeit in die Kennung aufgenommen.",
+  "closed_at": "2025-09-14T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-112",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Adressänderung",
+  "summary": "Ein Datum wurde im Format Tag Monat Jahr statt als ISO-Datum übergeben.",
+  "solution": "Umwandlung des Datums ergänzt und mit Grenzfällen geprüft.",
+  "closed_at": "2025-09-15T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-113",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung für einen Neukunden",
+  "summary": "Eine Wartung beim Partner verzögerte alle Antworten.",
+  "solution": "Wartungsende abgewartet und Eingang aller Antworten kontrolliert.",
+  "closed_at": "2025-09-16T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-114",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Adressänderung",
+  "summary": "Der Empfänger verarbeitet Änderungen nur einmal nachts.",
+  "solution": "Verarbeitungszeit dokumentiert und interne Frist mit dem Fachbereich neu bewertet.",
+  "closed_at": "2025-09-17T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-115",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Das neue Zertifikat war hinterlegt, die Zwischenstelle fehlte in der Kette.",
+  "solution": "Vollständige Kette installiert und Verbindung geprüft.",
+  "closed_at": "2025-09-18T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-116",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen des SAP-Protokolls",
+  "summary": "Der technische Benutzer war nach Fehlversuchen eines anderen Dienstes gesperrt.",
+  "solution": "Benutzer entsperrt und jedem Dienst einen eigenen Zugang gegeben.",
+  "closed_at": "2025-09-19T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-117",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen eines Partnerportals",
+  "summary": "Die Namensauflösung lieferte eine alte Adresse.",
+  "solution": "Eintrag berichtigt. Danach waren alle Lesevorgänge erfolgreich.",
+  "closed_at": "2025-09-20T10:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-118",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Der Partner führte einen neuen Code vor dem vereinbarten Termin ein.",
+  "solution": "Bedeutung schriftlich bestätigen lassen und Umsetzung ergänzt.",
+  "closed_at": "2025-09-21T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-119",
+  "rule_code": "MAPPING_FIELD_INVALID",
+  "title": "Ungültiges Feldformat im Mapping nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Ein Freitext überschritt die zulässige Länge.",
+  "solution": "Text im Quellsystem gekürzt und eine Längenprüfung vorgeschaltet.",
+  "closed_at": "2025-09-22T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-120",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Der Neubau war beim Netzbetreiber noch nicht angelegt.",
+  "solution": "Fertigmeldung des Installateurs abgewartet und danach erfolgreich erneut angefragt.",
+  "closed_at": "2025-09-23T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-121",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Das Paket war größer als die eingestellte Obergrenze.",
+  "solution": "Lieferung in Monatspakete geteilt und Grenze dokumentiert.",
+  "closed_at": "2025-09-24T15:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-122",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Das Gültigkeitsdatum lag vor dem Beginn der Zuordnung.",
+  "solution": "Datum berichtigt und die Änderung erneut eingereicht. Sie wurde angenommen.",
+  "closed_at": "2025-09-25T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-123",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung für einen Neukunden",
+  "summary": "Bezug und Einspeisung derselben Anlage wurden als zwei Treffer gemeldet.",
+  "solution": "Energierichtung in der Anfrage ergänzt und die Marktlokation für den Bezug übernommen.",
+  "closed_at": "2025-09-27T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-124",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Für den Zeitraum fehlte ein gültiges Zählwerk.",
+  "solution": "Zählwerk nach Rücksprache ergänzt. Die Verarbeitung lief danach fehlerfrei.",
+  "closed_at": "2025-09-27T21:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-125",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Der Partner hatte die Nachricht trotz Zeitüberschreitung angenommen.",
+  "solution": "Eingang bestätigen lassen und nicht erneut gesendet.",
+  "closed_at": "2025-09-29T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-126",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Eine manuelle Nachlieferung enthielt nur die Zählernummer.",
+  "solution": "Vollständige Lieferung angefordert und die unvollständige verworfen.",
+  "closed_at": "2025-09-30T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-127",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Vorläufige und endgültige Werte wurden gleichzeitig geliefert.",
+  "solution": "Endgültige Werte übernommen und Kennzeichnung mit dem Partner vereinbart.",
+  "closed_at": "2025-10-01T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-128",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Zum gewünschten Datum bestand noch ein laufender Vertrag des Vorversorgers.",
+  "solution": "Lieferbeginn auf den ersten möglichen Tag verschoben und neu angemeldet.",
+  "closed_at": "2025-10-02T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-129",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Die Änderung wurde beim Empfänger wegen eines gesperrten Datensatzes zurückgestellt.",
+  "solution": "Sperre beim Empfänger aufgehoben. Die Änderung wurde angenommen.",
+  "closed_at": "2025-10-03T08:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-130",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Eine Lieferung verwendete Kilowatt, die andere Kilowattstunden.",
+  "solution": "Einheit im Mapping berichtigt und beide Reihen erneut verglichen.",
+  "closed_at": "2025-10-04T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-131",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Eine Lieferung verwendete Kilowatt, die andere Kilowattstunden.",
+  "solution": "Einheit im Mapping berichtigt und beide Reihen erneut verglichen.",
+  "closed_at": "2025-10-05T16:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-132",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Der Netzbetreiber prüfte ein bereits belegtes Datum manuell.",
+  "solution": "Alternatives Datum mit dem Vertrieb abgestimmt und bestätigt bekommen.",
+  "closed_at": "2025-10-06T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-133",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Vorläufige und endgültige Werte wurden gleichzeitig geliefert.",
+  "solution": "Endgültige Werte übernommen und Kennzeichnung mit dem Partner vereinbart.",
+  "closed_at": "2025-10-07T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-134",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Das Portal füllte die MeLo-ID nur bei neuen Verträgen.",
+  "solution": "Portalbetreiber ergänzte das Feld und lieferte die Pakete erneut.",
+  "closed_at": "2025-10-08T23:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-135",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Ein Partner meldete einen intern vergebenen Code.",
+  "solution": "Übersetzungstabelle des Partners angefordert und den Fall aufgeklärt.",
+  "closed_at": "2025-10-10T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-136",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Eine Lastspitze am Monatsanfang überforderte das Partnersystem.",
+  "solution": "Sendezeiten mit dem Partner entzerrt.",
+  "closed_at": "2025-10-11T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-137",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung für einen Neukunden",
+  "summary": "Zwei Anfragen nutzten versehentlich dieselbe Korrelationskennung.",
+  "solution": "Vergabe der Kennung im Quellsystem berichtigt und die Antwort nach Rückfrage zugeordnet.",
+  "closed_at": "2025-10-12T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-138",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen eines Partnerportals",
+  "summary": "Das Quellsystem überschrieb den Status, ohne eine neue ID zu vergeben.",
+  "solution": "Quelle vergibt je Statuswechsel eine neue ID. Richtige Fassung nachgeliefert.",
+  "closed_at": "2025-10-13T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-139",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen des SAP-Protokolls",
+  "summary": "Ein Lastverteiler leitete Anfragen an einen abgeschalteten Server.",
+  "solution": "Server aus der Verteilung genommen und Verfügbarkeit überwacht.",
+  "closed_at": "2025-10-14T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-140",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Adressänderung",
+  "summary": "Der neue Wert widersprach einem Pflichtfeld desselben Datensatzes.",
+  "solution": "Beide Felder gemeinsam geändert und bestätigt bekommen.",
+  "closed_at": "2025-10-15T09:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-141",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Die Lieferung enthielt einen falschen Zeitraum und wurde nicht zugeordnet.",
+  "solution": "Zeitraum berichtigen lassen und die neue Lieferung verarbeitet.",
+  "closed_at": "2025-10-16T15:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-142",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Der Partner hatte eine ungeplante Störung.",
+  "solution": "Partner informiert. Zustellung lief nach der Behebung im Quellsystem weiter.",
+  "closed_at": "2025-10-17T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-143",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung für einen Neukunden",
+  "summary": "Der Neubau war beim Netzbetreiber noch nicht angelegt.",
+  "solution": "Fertigmeldung des Installateurs abgewartet und danach erfolgreich erneut angefragt.",
+  "closed_at": "2025-10-18T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-144",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Adressänderung",
+  "summary": "Die Änderung wurde beim Empfänger wegen eines gesperrten Datensatzes zurückgestellt.",
+  "solution": "Sperre beim Empfänger aufgehoben. Die Änderung wurde angenommen.",
+  "closed_at": "2025-10-19T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-145",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Eine Korrekturlieferung war nicht als Korrektur gekennzeichnet.",
+  "solution": "Messstellenbetreiber bestätigte die zweite Fassung. Sie wurde als gültig übernommen.",
+  "closed_at": "2025-10-20T15:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-146",
+  "rule_code": "MASTER_DATA_REJECTED",
+  "title": "Stammdatenänderung zurückgewiesen nach einer Adressänderung",
+  "summary": "Der Empfänger führte bereits einen neueren Stand.",
+  "solution": "Eigenen Stand angeglichen und den Vorgang begründet beendet.",
+  "closed_at": "2025-10-22T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-147",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen eines Partnerportals",
+  "summary": "Nach einer Rollenänderung fehlte die Leseberechtigung.",
+  "solution": "Rolle durch die Berechtigungsverwaltung wiederhergestellt.",
+  "closed_at": "2025-10-23T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-148",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Die Anfrage ging an einen Netzbetreiber, der für das Netzgebiet nicht zuständig ist.",
+  "solution": "Zuständigkeit anhand des Netzgebiets berichtigt und neuen Vorgang eröffnet.",
+  "closed_at": "2025-10-23T22:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-149",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Ein Zählerwechsel war noch nicht im Zielsystem erfasst.",
+  "solution": "Wechselmeldung nachgetragen und wartende Pakete verarbeitet.",
+  "closed_at": "2025-10-25T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-150",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Die Referenz wurde beim Partner nach zwanzig Zeichen abgeschnitten.",
+  "solution": "Feldlänge mit dem Partner abgestimmt und betroffene Antworten einzeln belegt.",
+  "closed_at": "2025-10-26T02:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-151",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen des SAP-Protokolls",
+  "summary": "Nach einer Rollenänderung fehlte die Leseberechtigung.",
+  "solution": "Rolle durch die Berechtigungsverwaltung wiederhergestellt.",
+  "closed_at": "2025-10-27T08:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-152",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Die MeLo-ID stand in einem Kommentarfeld statt im Pflichtfeld.",
+  "solution": "Zuordnung mit dem Absender berichtigt und die nächste Lieferung geprüft.",
+  "closed_at": "2025-10-28T12:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-153",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung für einen Neukunden",
+  "summary": "Die Hausnummer wurde ohne Buchstabenzusatz übertragen.",
+  "solution": "Zusatzfeld in der Kundenerfassung verpflichtend gemacht und Anfrage wiederholt gestellt.",
+  "closed_at": "2025-10-29T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-154",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Eine frühere Anmeldung für dieselbe Marktlokation war noch offen.",
+  "solution": "Ältere Anmeldung zurückgenommen und die gültige Anmeldung bestätigen lassen.",
+  "closed_at": "2025-10-30T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-155",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Eine Korrekturlieferung war nicht als Korrektur gekennzeichnet.",
+  "solution": "Messstellenbetreiber bestätigte die zweite Fassung. Sie wurde als gültig übernommen.",
+  "closed_at": "2025-10-31T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-156",
+  "rule_code": "METER_DATA_CONFLICT",
+  "title": "Zwei abweichende Messwertlieferungen bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Zwei Portale lieferten dieselbe Messlokation mit verschobenen Zeitstempeln.",
+  "solution": "Führendes Portal festgelegt und die zweite Lieferung abgestellt.",
+  "closed_at": "2025-11-01T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-157",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung für einen Neukunden",
+  "summary": "Der Partner verwendete eine eigene Referenz statt der Referenz der Anfrage.",
+  "solution": "Vorgang über die Nachrichten-ID belegt und manuell zugeordnet. Partner auf das Referenzfeld hingewiesen.",
+  "closed_at": "2025-11-02T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-158",
+  "rule_code": "METER_DEVICE_UNKNOWN",
+  "title": "Gerätenummer nicht bekannt bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Die Gerätenummer enthielt ein vorangestelltes Herstellerkürzel.",
+  "solution": "Umsetzung des Kürzels ergänzt und mit fünf Geräten geprüft.",
+  "closed_at": "2025-11-04T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-159",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen eines Partnerportals",
+  "summary": "Der Zähler für Ereignisse begann nach einem Neustart erneut bei eins.",
+  "solution": "Startzeit in die Kennung aufgenommen.",
+  "closed_at": "2025-11-04T21:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-160",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen eines Partnerportals",
+  "summary": "Nach einem Neustart wurde der letzte Tag erneut übertragen.",
+  "solution": "Verhalten dokumentiert. Eine Bearbeitung war nicht nötig.",
+  "closed_at": "2025-11-05T22:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-161",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Für den Zeitraum fehlte ein gültiges Zählwerk.",
+  "solution": "Zählwerk nach Rücksprache ergänzt. Die Verarbeitung lief danach fehlerfrei.",
+  "closed_at": "2025-11-07T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-162",
+  "rule_code": "EVENT_CONFLICT",
+  "title": "Abweichender Inhalt bei gleicher Ereignis-ID beim Lesen eines Partnerportals",
+  "summary": "Test und Produktion schrieben in dasselbe Protokoll.",
+  "solution": "Protokolle getrennt und die fremden Einträge ausgeschlossen.",
+  "closed_at": "2025-11-08T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-163",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Die Anfrage wurde zugestellt, vom Fachsystem des Partners aber nicht übernommen.",
+  "solution": "Partner übernahm die Nachricht nachträglich aus seinem Eingang.",
+  "closed_at": "2025-11-09T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-164",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Die Erinnerung zur Erneuerung ging an ein stillgelegtes Postfach.",
+  "solution": "Zertifikat erneuert und die Erinnerung auf ein Teampostfach umgestellt.",
+  "closed_at": "2025-11-10T14:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-165",
+  "rule_code": "METER_PROCESSING_FAILED",
+  "title": "Messwertverarbeitung mit Fehler beendet bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Ein paralleler Abrechnungslauf hielt die Datensätze belegt.",
+  "solution": "Laufzeiten entzerrt und das Paket nach dem Abrechnungslauf verarbeitet.",
+  "closed_at": "2025-11-11T08:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-166",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen des SAP-Protokolls",
+  "summary": "Zwei geplante Aufgaben exportierten dasselbe Protokoll.",
+  "solution": "Überflüssige Aufgabe abgeschaltet.",
+  "closed_at": "2025-11-12T14:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-167",
+  "rule_code": "REPLY_MISSING_SUPPLY_START",
+  "title": "Bestätigung des Lieferbeginns fehlte beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Der Vorversorger hatte die Abmeldung noch nicht bestätigt.",
+  "solution": "Klärung über den Netzbetreiber angestoßen und die Bestätigung am Folgetag erhalten.",
+  "closed_at": "2025-11-13T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-168",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren beim Lieferantenwechsel im Netzgebiet eines Verteilnetzbetreibers",
+  "summary": "Die Folgeanfrage startete, bevor die Antwort gespeichert war. Das Feld blieb leer.",
+  "solution": "Startbedingung im Ablauf geändert. Die Anmeldung wartet jetzt auf die gespeicherte Antwort.",
+  "closed_at": "2025-11-14T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-169",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Eine frühere Anmeldung für dieselbe Marktlokation war noch offen.",
+  "solution": "Ältere Anmeldung zurückgenommen und die gültige Anmeldung bestätigen lassen.",
+  "closed_at": "2025-11-15T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-170",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen eines Partnerportals",
+  "summary": "Der Speicher des Quellsystems war voll.",
+  "solution": "Betrieb schaffte Platz. Protokolle wurden ohne Lücke nachgelesen.",
+  "closed_at": "2025-11-17T01:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-171",
+  "rule_code": "MISSING_MELO_ID",
+  "title": "Messwertpaket ohne MeLo-ID bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Bei virtuellen Messlokationen fehlte die Kennung in den Stammdaten.",
+  "solution": "Kennung mit dem Netzbetreiber abgestimmt und hinterlegt.",
+  "closed_at": "2025-11-18T03:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-172",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Das Kommunikationsmodul des Zählers war ohne Verbindung.",
+  "solution": "Messstellenbetreiber las den Zähler vor Ort aus und lieferte die Werte nach.",
+  "closed_at": "2025-11-18T22:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-173",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Am Tag der Zeitumstellung wurde eine doppelte Stunde als Sprung gewertet.",
+  "solution": "Zeitstempel mit Verschiebung zur Weltzeit übernommen und Reihe erneut geprüft.",
+  "closed_at": "2025-11-20T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-174",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen eines Partnerportals",
+  "summary": "Ein Verbindungsabbruch verhinderte die Empfangsbestätigung.",
+  "solution": "Verbindung stabilisiert und Zähler eine Woche beobachtet.",
+  "closed_at": "2025-11-21T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-175",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Eine Prüfung beim Partner lief vor der Empfangsbestätigung.",
+  "solution": "Partner bestätigt den Empfang jetzt vor der inhaltlichen Prüfung.",
+  "closed_at": "2025-11-22T08:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-176",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Adressänderung",
+  "summary": "Dieselbe Änderung war bereits durch einen anderen Vorgang bestätigt.",
+  "solution": "Doppelten Vorgang nach Vergleich der Stände begründet beendet.",
+  "closed_at": "2025-11-23T05:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-177",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen eines Partnerportals",
+  "summary": "Die Quelle erlaubte nur noch bekannte Netzadressen.",
+  "solution": "Adresse des Lesedienstes freigeben lassen und Zugriff bestätigt.",
+  "closed_at": "2025-11-24T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-178",
+  "rule_code": "UNKNOWN_CAUSE",
+  "title": "Fehlercode ohne Beschreibung an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Das Protokoll enthielt nur eine allgemeine Fehlermeldung.",
+  "solution": "Ausführlichere Protokollierung eingeschaltet und Ursache beim nächsten Auftreten belegt.",
+  "closed_at": "2025-11-25T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-179",
+  "rule_code": "PARTNER_ENDPOINT_UNAVAILABLE",
+  "title": "Partnersystem antwortete mit HTTP 503 an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Ein Umzug auf eine neue Adresse war nicht mitgeteilt worden.",
+  "solution": "Neue Adresse geprüft und Verbindung im Quellsystem umgestellt.",
+  "closed_at": "2025-11-26T17:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-180",
+  "rule_code": "MAPPING_CODE_UNKNOWN",
+  "title": "Codewert ohne Umsetzung nach einer Adressänderung",
+  "summary": "Ein Code für eine Sonderkundengruppe fehlte in der Tabelle.",
+  "solution": "Eintrag nach fachlicher Freigabe hinzugefügt.",
+  "closed_at": "2025-11-27T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-181",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Ein geplanter Zählerwechsel verschob die Lieferung um einen Tag.",
+  "solution": "Wechseltermin im Vorgang vermerkt und Lieferung am Folgetag geprüft.",
+  "closed_at": "2025-11-28T16:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-182",
+  "rule_code": "REPLY_MISSING_MASTER_DATA",
+  "title": "Antwort zur Stammdatenänderung fehlte nach einer Änderung der Zuordnung zum Bilanzkreis",
+  "summary": "Die Antwort wurde vom Empfänger an einen veralteten Ansprechpartner gesendet.",
+  "solution": "Partnerdaten berichtigt und die Antwort erneut angefordert.",
+  "closed_at": "2025-11-29T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-183",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Die Postleitzahl enthielt einen Zahlendreher aus dem Papiervertrag.",
+  "solution": "Postleitzahl berichtigt und eine Prüfung gegen das Ortsverzeichnis eingeführt.",
+  "closed_at": "2025-12-01T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-184",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Ein Sonderweg für manuell angelegte Kunden kannte die Übernahme der MaLo-ID nicht.",
+  "solution": "Sonderweg an den Standardablauf angeglichen und offene Fälle einzeln nachbearbeitet.",
+  "closed_at": "2025-12-02T06:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-185",
+  "rule_code": "MALO_AMBIGUOUS",
+  "title": "Mehrere mögliche Marktlokationen bei der Ermittlung für einen Neukunden",
+  "summary": "In der Anfrage fehlte der Wohnungszusatz eines Mehrfamilienhauses.",
+  "solution": "Zusatz beim Vertrieb erfragt und präzisierte Anfrage gestellt. Es blieb genau ein Treffer.",
+  "closed_at": "2025-12-03T07:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-186",
+  "rule_code": "METER_PLAUSIBILITY_FAILED",
+  "title": "Auffällige Messwerte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Der Wandlerfaktor war nach einem Umbau nicht angepasst.",
+  "solution": "Faktor berichtigt und den Zeitraum neu geliefert bekommen.",
+  "closed_at": "2025-12-04T04:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-187",
+  "rule_code": "COLLECT_UNAVAILABLE",
+  "title": "Protokollquelle nicht erreichbar beim Lesen eines Partnerportals",
+  "summary": "Ein Lastverteiler leitete Anfragen an einen abgeschalteten Server.",
+  "solution": "Server aus der Verteilung genommen und Verfügbarkeit überwacht.",
+  "closed_at": "2025-12-05T08:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-188",
+  "rule_code": "MALO_NOT_FOUND",
+  "title": "Keine Marktlokation zur Adresse bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Eine Straßenumbenennung war nur auf einer Seite erfasst.",
+  "solution": "Alte Bezeichnung als Hinweis ergänzt. Der Netzbetreiber berichtigte seine Stammdaten.",
+  "closed_at": "2025-12-06T14:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-189",
+  "rule_code": "COLLECT_UNAUTHORIZED",
+  "title": "Lesezugriff auf Protokoll verweigert beim Lesen des SAP-Protokolls",
+  "summary": "Die Quelle erlaubte nur noch bekannte Netzadressen.",
+  "solution": "Adresse des Lesedienstes freigeben lassen und Zugriff bestätigt.",
+  "closed_at": "2025-12-07T16:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-190",
+  "rule_code": "CERTIFICATE_EXPIRED",
+  "title": "Verbindung wegen Zertifikat abgelehnt an einer Schnittstelle zum Messstellenbetreiber",
+  "summary": "Das neue Zertifikat war hinterlegt, die Zwischenstelle fehlte in der Kette.",
+  "solution": "Vollständige Kette installiert und Verbindung geprüft.",
+  "closed_at": "2025-12-08T13:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-191",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung für einen Neukunden",
+  "summary": "Die ursprüngliche Anfrage stammte aus einem abgelösten System.",
+  "solution": "Vorgang aus der Übergabeliste nachgetragen und die Antwort mit Begründung zugeordnet.",
+  "closed_at": "2025-12-09T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-192",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen eines Partnerportals",
+  "summary": "Die Quelle wiederholte Zustellungen wegen einer zu kurzen Wartezeit.",
+  "solution": "Wartezeit erhöht. Die Zahl der Wiederholungen ging zurück.",
+  "closed_at": "2025-12-10T18:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-193",
+  "rule_code": "REPLY_MISSING_IDENT",
+  "title": "Antwort zur MaLo-Anfrage blieb aus bei der Ermittlung für einen Neukunden",
+  "summary": "Die Anfrage wurde zugestellt, vom Fachsystem des Partners aber nicht übernommen.",
+  "solution": "Partner übernahm die Nachricht nachträglich aus seinem Eingang.",
+  "closed_at": "2025-12-11T22:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-194",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei monatlichen Werten eines Gewerbekunden",
+  "summary": "Der Auftrag für die regelmäßige Lieferung war ausgelaufen.",
+  "solution": "Auftrag verlängert und den fehlenden Zeitraum nachgefordert.",
+  "closed_at": "2025-12-12T19:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-195",
+  "rule_code": "METER_DATA_MISSING",
+  "title": "Erwartetes Messwertpaket fehlte bei Viertelstundenwerten einer Erzeugungsanlage",
+  "summary": "Die Lieferung enthielt einen falschen Zeitraum und wurde nicht zugeordnet.",
+  "solution": "Zeitraum berichtigen lassen und die neue Lieferung verarbeitet.",
+  "closed_at": "2025-12-13T20:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-196",
+  "rule_code": "SUPPLY_START_REJECTED",
+  "title": "Lieferbeginn vom Netzbetreiber abgelehnt nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Name des Anschlussnutzers und Marktlokation passten nicht zusammen.",
+  "solution": "Kundendaten geprüft, Schreibweise berichtigt und Anmeldung bestätigt bekommen.",
+  "closed_at": "2025-12-15T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-197",
+  "rule_code": "DUPLICATE_DELIVERY",
+  "title": "Häufung identischer Zustellungen beim Lesen eines Partnerportals",
+  "summary": "Zwei geplante Aufgaben exportierten dasselbe Protokoll.",
+  "solution": "Überflüssige Aufgabe abgeschaltet.",
+  "closed_at": "2025-12-16T00:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-198",
+  "rule_code": "MISSING_MALO_ID",
+  "title": "MaLo-ID in der Folgeanfrage verloren nach einem Umzug mit neuem Lieferbeginn",
+  "summary": "Eine Bereinigung entfernte führende Nullen und verwarf danach den Wert als ungültig.",
+  "solution": "Datentyp der Zwischenablage auf Text gestellt und mit drei Testfällen bestätigt.",
+  "closed_at": "2025-12-17T10:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-199",
+  "rule_code": "REPLY_UNMATCHED",
+  "title": "Antwort ohne passenden Vorgang bei der Ermittlung nach einem Eigentümerwechsel",
+  "summary": "Der Partner verwendete eine eigene Referenz statt der Referenz der Anfrage.",
+  "solution": "Vorgang über die Nachrichten-ID belegt und manuell zugeordnet. Partner auf das Referenzfeld hingewiesen.",
+  "closed_at": "2025-12-18T11:00:00+00:00"
+ },
+ {
+  "archive_key": "ARC-2025-200",
+  "rule_code": "PARTNER_TIMEOUT",
+  "title": "Übertragung ohne rechtzeitige Antwort an einer Schnittstelle zum Netzbetreiber",
+  "summary": "Ein Netzwerkgerät trennte lange Verbindungen vorzeitig.",
+  "solution": "Einstellung durch den IT-Betrieb geändert und mit Testnachrichten bestätigt.",
+  "closed_at": "2025-12-19T13:00:00+00:00"
+ }
+]

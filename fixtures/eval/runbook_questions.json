@@ -1,0 +1,314 @@
+[
+ {
+  "id": "Q01",
+  "split": "calibration",
+  "question": "Der Netzbetreiber kennt die Adresse angeblich nicht, was tun?",
+  "expected": [
+   "RB-DE-003"
+  ]
+ },
+ {
+  "id": "Q02",
+  "split": "calibration",
+  "question": "Zwei Wohnungen kommen als Treffer zurück, welche ist richtig?",
+  "expected": [
+   "RB-DE-002"
+  ]
+ },
+ {
+  "id": "Q03",
+  "split": "calibration",
+  "question": "Das Lesen des Protokolls endet mit 401",
+  "expected": [
+   "RB-DE-018"
+  ]
+ },
+ {
+  "id": "Q04",
+  "split": "calibration",
+  "question": "Unser Zertifikat ist gestern ausgelaufen",
+  "expected": [
+   "RB-DE-022"
+  ]
+ },
+ {
+  "id": "Q05",
+  "split": "calibration",
+  "question": "Wer übernimmt offene Fälle beim Schichtwechsel?",
+  "expected": [
+   "RB-DE-027"
+  ]
+ },
+ {
+  "id": "Q06",
+  "split": "calibration",
+  "question": "Der Kunde hat einen neuen Zähler, jetzt fehlen die Endstände",
+  "expected": [
+   "RB-DE-042"
+  ]
+ },
+ {
+  "id": "Q07",
+  "split": "calibration",
+  "question": "In den Werten steht eine unbekannte Gerätenummer",
+  "expected": [
+   "RB-DE-013"
+  ]
+ },
+ {
+  "id": "Q08",
+  "split": "calibration",
+  "question": "Wie importiere ich Ereignisse aus einer Datei?",
+  "expected": [
+   "RB-DE-034"
+  ]
+ },
+ {
+  "id": "Q09",
+  "split": "calibration",
+  "question": "Wie beantrage ich Urlaub?",
+  "expected": []
+ },
+ {
+  "id": "Q10",
+  "split": "calibration",
+  "question": "Welche Farbe hat das Firmenlogo?",
+  "expected": []
+ },
+ {
+  "id": "Q11",
+  "split": "calibration",
+  "question": "Wann öffnet die Kantine?",
+  "expected": []
+ },
+ {
+  "id": "Q12",
+  "split": "calibration",
+  "question": "Wie hoch ist der aktuelle Strompreis an der Börse?",
+  "expected": []
+ },
+ {
+  "id": "Q13",
+  "split": "test",
+  "question": "Die Marktlokations-ID war in der Antwort da, ist aber in der Anmeldung verschwunden",
+  "expected": [
+   "RB-DE-001"
+  ]
+ },
+ {
+  "id": "Q14",
+  "split": "test",
+  "question": "Eine Antwort lässt sich keinem Vorgang zuordnen",
+  "expected": [
+   "RB-DE-004"
+  ]
+ },
+ {
+  "id": "Q15",
+  "split": "test",
+  "question": "Wir warten seit Stunden auf die MaLo-ID vom Netzbetreiber",
+  "expected": [
+   "RB-DE-005"
+  ]
+ },
+ {
+  "id": "Q16",
+  "split": "test",
+  "question": "Der Netzbetreiber bestätigt unsere Anmeldung zum Lieferbeginn nicht",
+  "expected": [
+   "RB-DE-006"
+  ]
+ },
+ {
+  "id": "Q17",
+  "split": "test",
+  "question": "Auf die geänderten Kundendaten kam keine Reaktion",
+  "expected": [
+   "RB-DE-007"
+  ]
+ },
+ {
+  "id": "Q18",
+  "split": "test",
+  "question": "Vom Messstellenbetreiber ist nichts angekommen",
+  "expected": [
+   "RB-DE-008"
+  ]
+ },
+ {
+  "id": "Q19",
+  "split": "test",
+  "question": "Der Netzbetreiber sagt Nein zum gewünschten Lieferbeginn",
+  "expected": [
+   "RB-DE-009"
+  ]
+ },
+ {
+  "id": "Q20",
+  "split": "test",
+  "question": "Die Werte sind da, aber SAP bricht beim Verarbeiten ab",
+  "expected": [
+   "RB-DE-011"
+  ]
+ },
+ {
+  "id": "Q21",
+  "split": "test",
+  "question": "Für denselben Monat gibt es zwei verschiedene Verbrauchswerte",
+  "expected": [
+   "RB-DE-012"
+  ]
+ },
+ {
+  "id": "Q22",
+  "split": "test",
+  "question": "Der Verbrauch ist plötzlich zehnmal so hoch wie im Vorjahr",
+  "expected": [
+   "RB-DE-014"
+  ]
+ },
+ {
+  "id": "Q23",
+  "split": "test",
+  "question": "Ein Datum wird im falschen Format übergeben",
+  "expected": [
+   "RB-DE-016"
+  ]
+ },
+ {
+  "id": "Q24",
+  "split": "test",
+  "question": "Der Partner schickt einen Code, den wir nicht kennen",
+  "expected": [
+   "RB-DE-017"
+  ]
+ },
+ {
+  "id": "Q25",
+  "split": "test",
+  "question": "Der Server des Partners meldet 503",
+  "expected": [
+   "RB-DE-020"
+  ]
+ },
+ {
+  "id": "Q26",
+  "split": "test",
+  "question": "Die Verbindung bricht ab, bevor eine Antwort kommt",
+  "expected": [
+   "RB-DE-021"
+  ]
+ },
+ {
+  "id": "Q27",
+  "split": "test",
+  "question": "Dieselbe Meldung kommt mit unterschiedlichem Inhalt an",
+  "expected": [
+   "RB-DE-023"
+  ]
+ },
+ {
+  "id": "Q28",
+  "split": "test",
+  "question": "Darf ich die Anmeldung einfach noch einmal schicken?",
+  "expected": [
+   "RB-DE-031"
+  ]
+ },
+ {
+  "id": "Q29",
+  "split": "test",
+  "question": "Wegen der Sommerzeit fehlen vier Viertelstundenwerte",
+  "expected": [
+   "RB-DE-043"
+  ]
+ },
+ {
+  "id": "Q30",
+  "split": "test",
+  "question": "Im Kommentar steht die Telefonnummer eines Kunden",
+  "expected": [
+   "RB-DE-046"
+  ]
+ },
+ {
+  "id": "Q31",
+  "split": "test",
+  "question": "Der Fehler ist nach dem Schließen wieder da",
+  "expected": [
+   "RB-DE-038"
+  ]
+ },
+ {
+  "id": "Q32",
+  "split": "test",
+  "question": "SAP zeigt etwas anderes an als dieser Monitor",
+  "expected": [
+   "RB-DE-035"
+  ]
+ },
+ {
+  "id": "Q33",
+  "split": "test",
+  "question": "Seit der letzten Änderung am Mapping häufen sich die Fehler",
+  "expected": [
+   "RB-DE-030"
+  ]
+ },
+ {
+  "id": "Q34",
+  "split": "test",
+  "question": "Das Quellsystem bremst uns wegen zu vieler Anfragen",
+  "expected": [
+   "RB-DE-032"
+  ]
+ },
+ {
+  "id": "Q35",
+  "split": "test",
+  "question": "Wie wird das Wetter morgen in Hamburg?",
+  "expected": []
+ },
+ {
+  "id": "Q36",
+  "split": "test",
+  "question": "Welche Drucker sind im dritten Stock?",
+  "expected": []
+ },
+ {
+  "id": "Q37",
+  "split": "test",
+  "question": "Wie richte ich eine neue Gasanlage ein?",
+  "expected": []
+ },
+ {
+  "id": "Q38",
+  "split": "test",
+  "question": "Kannst du mir ein Gedicht schreiben?",
+  "expected": []
+ },
+ {
+  "id": "Q39",
+  "split": "test",
+  "question": "Welche Kündigungsfrist steht in meinem Arbeitsvertrag?",
+  "expected": []
+ },
+ {
+  "id": "Q40",
+  "split": "test",
+  "question": "Wie buche ich einen Besprechungsraum?",
+  "expected": []
+ },
+ {
+  "id": "Q41",
+  "split": "test",
+  "question": "Wer hat die letzte Fußballweltmeisterschaft gewonnen?",
+  "expected": []
+ },
+ {
+  "id": "Q42",
+  "split": "test",
+  "question": "Wie viele Mitarbeitende hat der Netzbetreiber?",
+  "expected": []
+ }
+]

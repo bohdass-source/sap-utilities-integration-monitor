@@ -1,0 +1,19 @@
+{
+ "d": {
+  "results": [
+   {
+    "__metadata": {
+     "id": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0002')",
+     "uri": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0002')",
+     "type": "com.sap.hci.api.MessageProcessingLog"
+    },
+    "MessageGuid": "AGlSIMULATION-0002",
+    "CorrelationId": "AGlCORRELATION-0002",
+    "IntegrationFlowName": "Demo_Lieferbeginn",
+    "Status": "COMPLETED",
+    "LogStart": "/Date(1768467840000)/",
+    "LogEnd": "/Date(1768470250000)/"
+   }
+  ]
+ }
+}

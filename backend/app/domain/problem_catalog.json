@@ -1,0 +1,430 @@
+{
+  "version": "2026.01",
+  "rules": [
+    {
+      "code": "MISSING_MALO_ID",
+      "category": "Stammdatenfehler",
+      "priority": "HOCH",
+      "owner": "Marktkommunikation",
+      "title_de": "MaLo-ID fehlt in der Folgeanfrage",
+      "finding_de": "Die MaLo-ID fehlt in einem Schritt, der sie zwingend benötigt.",
+      "hypothesis_de": "Die Zuordnung der MaLo-ID im Mapping könnte fehlen.",
+      "next_steps_de": [
+        "Antwort und Folgeanfrage vergleichen.",
+        "Die Feldzuordnung im Mapping prüfen.",
+        "Nach der Korrektur den Eingang kontrollieren."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die Anfrage muss zuerst korrigiert werden.",
+      "runbook_id": "RB-DE-001",
+      "trigger": "event"
+    },
+    {
+      "code": "MALO_AMBIGUOUS",
+      "category": "Klärungsbedarf",
+      "priority": "MITTEL",
+      "owner": "Marktkommunikation",
+      "title_de": "MaLo-Ergebnis ist nicht eindeutig",
+      "finding_de": "Der Netzbetreiber hat kein eindeutiges Identifikationsergebnis geliefert.",
+      "hypothesis_de": "Die Eingangsdaten der Anfrage könnten zu mehreren Marktlokationen passen.",
+      "next_steps_de": [
+        "Eingangsdaten der Anfrage prüfen.",
+        "Merkmale mit dem Fachbereich ergänzen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die gleiche Anfrage liefert voraussichtlich wieder kein eindeutiges Ergebnis.",
+      "runbook_id": "RB-DE-002",
+      "trigger": "event"
+    },
+    {
+      "code": "MALO_NOT_FOUND",
+      "category": "Klärungsbedarf",
+      "priority": "MITTEL",
+      "owner": "Marktkommunikation",
+      "title_de": "MaLo wurde nicht gefunden",
+      "finding_de": "Der Netzbetreiber hat keine passende Marktlokation gemeldet.",
+      "hypothesis_de": "Adresse oder Netzgebiet könnten falsch zugeordnet sein.",
+      "next_steps_de": [
+        "Adresse und Netzgebiet prüfen.",
+        "Zuständigen Netzbetreiber kontrollieren."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst müssen die Eingangsdaten geprüft werden.",
+      "runbook_id": "RB-DE-003",
+      "trigger": "event"
+    },
+    {
+      "code": "REPLY_UNMATCHED",
+      "category": "Klärungsbedarf",
+      "priority": "MITTEL",
+      "owner": "Marktkommunikation",
+      "title_de": "Antwort ohne eindeutigen Vorgang",
+      "finding_de": "Eine Antwort lässt sich keinem Vorgang eindeutig zuordnen.",
+      "hypothesis_de": "Die Korrelations-ID könnte fehlen oder mehrfach verwendet worden sein.",
+      "next_steps_de": [
+        "Referenzen der Antwort prüfen.",
+        "Antwort manuell und mit Begründung zuordnen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die Antwort liegt bereits vor.",
+      "runbook_id": "RB-DE-004",
+      "trigger": "queue"
+    },
+    {
+      "code": "REPLY_MISSING_IDENT",
+      "category": "Fristüberschreitung",
+      "priority": "MITTEL",
+      "owner": "Prozessmanagement",
+      "title_de": "Antwort auf MaLo-Anfrage fehlt",
+      "finding_de": "Die Anfrage wurde technisch zugestellt, eine fachliche Antwort fehlt.",
+      "hypothesis_de": "Der Partner könnte die Anfrage noch nicht bearbeitet haben.",
+      "next_steps_de": [
+        "Kommunikationsverlauf ansehen.",
+        "Beim Netzbetreiber den Bearbeitungsstand klären."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die Zustellung war erfolgreich, eine Wiederholung könnte einen zweiten Vorgang erzeugen.",
+      "runbook_id": "RB-DE-005",
+      "trigger": "deadline"
+    },
+    {
+      "code": "REPLY_MISSING_SUPPLY_START",
+      "category": "Fristüberschreitung",
+      "priority": "MITTEL",
+      "owner": "Prozessmanagement",
+      "title_de": "Antwort auf Lieferbeginn fehlt",
+      "finding_de": "Die Anmeldung wurde technisch zugestellt, eine fachliche Antwort fehlt.",
+      "hypothesis_de": "Der Partner könnte die Anmeldung noch nicht bearbeitet haben.",
+      "next_steps_de": [
+        "Kommunikationsverlauf ansehen.",
+        "Beim Netzbetreiber den Bearbeitungsstand klären."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die Zustellung war erfolgreich, eine Wiederholung könnte eine doppelte Anmeldung erzeugen.",
+      "runbook_id": "RB-DE-006",
+      "trigger": "deadline"
+    },
+    {
+      "code": "REPLY_MISSING_MASTER_DATA",
+      "category": "Fristüberschreitung",
+      "priority": "MITTEL",
+      "owner": "Prozessmanagement",
+      "title_de": "Antwort auf Stammdatenänderung fehlt",
+      "finding_de": "Die Änderung wurde technisch zugestellt, eine Bestätigung fehlt.",
+      "hypothesis_de": "Der Partner könnte die Änderung noch nicht verarbeitet haben.",
+      "next_steps_de": [
+        "Kommunikationsverlauf ansehen.",
+        "Bestätigung beim Partner anfragen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die Zustellung war erfolgreich.",
+      "runbook_id": "RB-DE-007",
+      "trigger": "deadline"
+    },
+    {
+      "code": "METER_DATA_MISSING",
+      "category": "Fristüberschreitung",
+      "priority": "MITTEL",
+      "owner": "Prozessmanagement",
+      "title_de": "Erwartete Messwerte fehlen",
+      "finding_de": "Ein erwartetes Messwertpaket ist nicht eingegangen.",
+      "hypothesis_de": "Der Messstellenbetreiber könnte das Paket noch nicht gesendet haben.",
+      "next_steps_de": [
+        "Letzten Eingang der Schnittstelle prüfen.",
+        "Beim Messstellenbetreiber den Versand klären."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Es liegt keine eigene Sendung vor, die wiederholt werden könnte.",
+      "runbook_id": "RB-DE-008",
+      "trigger": "deadline"
+    },
+    {
+      "code": "SUPPLY_START_REJECTED",
+      "category": "Fachliche Ablehnung",
+      "priority": "HOCH",
+      "owner": "Marktkommunikation",
+      "title_de": "Lieferbeginn fachlich abgelehnt",
+      "finding_de": "Der Netzbetreiber hat die Anmeldung fachlich abgelehnt. Der technische Kanal war erfolgreich.",
+      "hypothesis_de": "Die Anmeldung könnte einem bestehenden Vertrag oder Termin widersprechen.",
+      "next_steps_de": [
+        "Ablehnungsgrund lesen.",
+        "Anmeldedaten mit dem Fachbereich klären."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Eine unveränderte Wiederholung würde erneut abgelehnt.",
+      "runbook_id": "RB-DE-009",
+      "trigger": "event"
+    },
+    {
+      "code": "MASTER_DATA_REJECTED",
+      "category": "Fachliche Ablehnung",
+      "priority": "MITTEL",
+      "owner": "Marktkommunikation",
+      "title_de": "Stammdatenänderung fachlich abgelehnt",
+      "finding_de": "Der Partner hat die Änderung fachlich abgelehnt. Der technische Kanal war erfolgreich.",
+      "hypothesis_de": "Die gesendeten Werte könnten vom Stand des Partners abweichen.",
+      "next_steps_de": [
+        "Ablehnungsgrund lesen.",
+        "Stammdaten beider Seiten vergleichen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Eine unveränderte Wiederholung würde erneut abgelehnt.",
+      "runbook_id": "RB-DE-010",
+      "trigger": "event"
+    },
+    {
+      "code": "METER_PROCESSING_FAILED",
+      "category": "Messwertverarbeitung",
+      "priority": "HOCH",
+      "owner": "Datenmanagement",
+      "title_de": "Messwertverarbeitung fehlgeschlagen",
+      "finding_de": "Die Messwerte sind eingegangen, das Zielsystem konnte sie nicht verarbeiten.",
+      "hypothesis_de": "Im Zielsystem könnte eine Zuordnung für die Messlokation fehlen.",
+      "next_steps_de": [
+        "Übertragungs-ID im Zielsystem suchen.",
+        "Fehlerprotokoll der Verarbeitung prüfen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst muss die Ursache im Zielsystem behoben werden.",
+      "runbook_id": "RB-DE-011",
+      "trigger": "event"
+    },
+    {
+      "code": "METER_DATA_CONFLICT",
+      "category": "Datenkonflikt",
+      "priority": "HOCH",
+      "owner": "Datenmanagement",
+      "title_de": "Widersprüchliche Messwerte",
+      "finding_de": "Ein wiederholtes Messwertpaket widerspricht dem bereits empfangenen Paket.",
+      "hypothesis_de": "Der Messstellenbetreiber könnte eine Korrektur ohne Kennzeichnung gesendet haben.",
+      "next_steps_de": [
+        "Beide Pakete vergleichen.",
+        "Gültige Fassung beim Messstellenbetreiber bestätigen lassen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst muss die gültige Fassung geklärt werden.",
+      "runbook_id": "RB-DE-012",
+      "trigger": "event"
+    },
+    {
+      "code": "METER_DEVICE_UNKNOWN",
+      "category": "Stammdatenfehler",
+      "priority": "MITTEL",
+      "owner": "Datenmanagement",
+      "title_de": "Messgerät ist unbekannt",
+      "finding_de": "Das Zielsystem kennt das gemeldete Messgerät nicht.",
+      "hypothesis_de": "Ein Gerätewechsel könnte noch nicht erfasst sein.",
+      "next_steps_de": [
+        "Gerätewechsel zur Messlokation prüfen.",
+        "Gerätestammdaten ergänzen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst müssen die Gerätestammdaten korrigiert werden.",
+      "runbook_id": "RB-DE-013",
+      "trigger": "event"
+    },
+    {
+      "code": "METER_PLAUSIBILITY_FAILED",
+      "category": "Messwertverarbeitung",
+      "priority": "MITTEL",
+      "owner": "Datenmanagement",
+      "title_de": "Plausibilitätsprüfung fehlgeschlagen",
+      "finding_de": "Die Messwerte liegen außerhalb der Prüfgrenzen des Zielsystems.",
+      "hypothesis_de": "Ein Ablesefehler oder ein Faktorwechsel ist möglich.",
+      "next_steps_de": [
+        "Vorwerte und Prüfgrenzen vergleichen.",
+        "Ablesung bestätigen oder Ersatzwert klären."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die Werte müssen zuerst geprüft werden.",
+      "runbook_id": "RB-DE-014",
+      "trigger": "event"
+    },
+    {
+      "code": "MISSING_MELO_ID",
+      "category": "Stammdatenfehler",
+      "priority": "MITTEL",
+      "owner": "Datenmanagement",
+      "title_de": "MeLo-ID fehlt im Messwertpaket",
+      "finding_de": "Im Messwertpaket fehlt die Kennung der Messlokation.",
+      "hypothesis_de": "Die Zuordnung der MeLo-ID beim Absender könnte fehlen.",
+      "next_steps_de": [
+        "Paket und Gerätezuordnung prüfen.",
+        "Korrigiertes Paket beim Messstellenbetreiber anfordern."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Das Paket muss zuerst korrigiert werden.",
+      "runbook_id": "RB-DE-015",
+      "trigger": "event"
+    },
+    {
+      "code": "MAPPING_FIELD_INVALID",
+      "category": "Mappingfehler",
+      "priority": "HOCH",
+      "owner": "Integrationsteam",
+      "title_de": "Feldformat im Mapping ungültig",
+      "finding_de": "Ein Feld wurde in einem Format übergeben, das das Zielsystem ablehnt.",
+      "hypothesis_de": "Die Formatregel im Mapping könnte veraltet sein.",
+      "next_steps_de": [
+        "Betroffenes Feld im Mapping prüfen.",
+        "Regel im Testsystem mit einem Beispiel prüfen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst muss das Mapping korrigiert werden.",
+      "runbook_id": "RB-DE-016",
+      "trigger": "event"
+    },
+    {
+      "code": "MAPPING_CODE_UNKNOWN",
+      "category": "Mappingfehler",
+      "priority": "MITTEL",
+      "owner": "Integrationsteam",
+      "title_de": "Codewert im Mapping unbekannt",
+      "finding_de": "Ein Codewert hat keine Entsprechung im Zielsystem.",
+      "hypothesis_de": "Ein neuer Codewert könnte in der Wertetabelle fehlen.",
+      "next_steps_de": [
+        "Codewert mit der Wertetabelle vergleichen.",
+        "Wertetabelle ergänzen und testen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst muss die Wertetabelle ergänzt werden.",
+      "runbook_id": "RB-DE-017",
+      "trigger": "event"
+    },
+    {
+      "code": "COLLECT_UNAUTHORIZED",
+      "category": "Berechtigungsproblem",
+      "priority": "KRITISCH",
+      "owner": "IT-Betrieb",
+      "title_de": "Zugriff auf das Quellprotokoll verweigert",
+      "finding_de": "Das Lesen der Quelle wurde mit HTTP 401 oder 403 abgelehnt. Der Zustand der Vorgänge ist unbekannt.",
+      "hypothesis_de": "Das technische Kennwort oder Zertifikat könnte abgelaufen sein.",
+      "next_steps_de": [
+        "Zugangskonfiguration der Quelle prüfen.",
+        "Nach der Korrektur das Lesen erneut starten."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Ein erneuter Zugriff mit denselben Zugangsdaten hilft nicht.",
+      "runbook_id": "RB-DE-018",
+      "trigger": "source"
+    },
+    {
+      "code": "COLLECT_UNAVAILABLE",
+      "category": "Schnittstellenstörung",
+      "priority": "HOCH",
+      "owner": "Integrationsteam",
+      "title_de": "Quellprotokoll nicht erreichbar",
+      "finding_de": "Das Lesen der Quelle ist trotz Wiederholungen fehlgeschlagen.",
+      "hypothesis_de": "Das Quellsystem könnte gestört oder in Wartung sein.",
+      "next_steps_de": [
+        "Verfügbarkeit der Quelle prüfen.",
+        "Lesen innerhalb der Wiederholungsregel erneut starten."
+      ],
+      "read_retry_allowed": true,
+      "retry_text_de": "Ja, nur für das Lesen der Protokolle und nur innerhalb der Wiederholungsregel.",
+      "runbook_id": "RB-DE-019",
+      "trigger": "source"
+    },
+    {
+      "code": "PARTNER_ENDPOINT_UNAVAILABLE",
+      "category": "Schnittstellenstörung",
+      "priority": "HOCH",
+      "owner": "Integrationsteam",
+      "title_de": "Partnersystem nicht erreichbar",
+      "finding_de": "Das Partnersystem hat die Nachricht wegen einer Störung nicht angenommen.",
+      "hypothesis_de": "Der Endpunkt des Partners könnte gestört oder in Wartung sein.",
+      "next_steps_de": [
+        "Verfügbarkeit des Partners prüfen.",
+        "Status der Sendung im Quellsystem kontrollieren."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein, nicht durch den Monitor. Über eine Wiederholung entscheidet das Quellsystem.",
+      "runbook_id": "RB-DE-020",
+      "trigger": "event"
+    },
+    {
+      "code": "PARTNER_TIMEOUT",
+      "category": "Schnittstellenstörung",
+      "priority": "MITTEL",
+      "owner": "Integrationsteam",
+      "title_de": "Zeitüberschreitung beim Partner",
+      "finding_de": "Das Partnersystem hat nicht innerhalb der technischen Wartezeit geantwortet.",
+      "hypothesis_de": "Das Partnersystem könnte überlastet sein.",
+      "next_steps_de": [
+        "Prüfen, ob die Nachricht beim Partner angekommen ist.",
+        "Antwortzeiten der Schnittstelle vergleichen."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein, nicht durch den Monitor. Zuerst ist zu klären, ob die Nachricht angekommen ist.",
+      "runbook_id": "RB-DE-021",
+      "trigger": "event"
+    },
+    {
+      "code": "CERTIFICATE_EXPIRED",
+      "category": "Berechtigungsproblem",
+      "priority": "KRITISCH",
+      "owner": "IT-Betrieb",
+      "title_de": "Zertifikat abgelaufen",
+      "finding_de": "Die Verbindung wurde wegen eines abgelaufenen Zertifikats abgelehnt.",
+      "hypothesis_de": "Die Erneuerung des Zertifikats könnte ausgeblieben sein.",
+      "next_steps_de": [
+        "Gültigkeit des Zertifikats prüfen.",
+        "Zertifikat nach dem internen Verfahren erneuern."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst muss das Zertifikat erneuert werden.",
+      "runbook_id": "RB-DE-022",
+      "trigger": "event"
+    },
+    {
+      "code": "EVENT_CONFLICT",
+      "category": "Datenkonflikt",
+      "priority": "MITTEL",
+      "owner": "Datenmanagement",
+      "title_de": "Zwei Fassungen desselben Ereignisses",
+      "finding_de": "Unter derselben Ereignis-ID ist ein abweichender Inhalt eingegangen. Die erste Fassung bleibt gültig.",
+      "hypothesis_de": "Die Quelle könnte eine Ereignis-ID mehrfach vergeben haben.",
+      "next_steps_de": [
+        "Beide Fassungen in der Quarantäne vergleichen.",
+        "Ursache beim Betreiber der Quelle klären."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Zuerst muss die gültige Fassung geklärt werden.",
+      "runbook_id": "RB-DE-023",
+      "trigger": "quarantine"
+    },
+    {
+      "code": "DUPLICATE_DELIVERY",
+      "category": "Wiederholte Zustellung",
+      "priority": "NIEDRIG",
+      "owner": "IT-Support",
+      "title_de": "Ereignis mehrfach zugestellt",
+      "finding_de": "Dasselbe Ereignis wurde mehrfach mit gleichem Inhalt zugestellt und nur einmal verarbeitet.",
+      "hypothesis_de": "Die Quelle könnte eine Empfangsbestätigung nicht erhalten haben.",
+      "next_steps_de": [
+        "Anzahl der Wiederholungen beobachten."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nicht erforderlich. Das Ereignis ist bereits verarbeitet.",
+      "runbook_id": "RB-DE-024",
+      "trigger": "counter"
+    },
+    {
+      "code": "UNKNOWN_CAUSE",
+      "category": "Ursache ungeklärt",
+      "priority": "MITTEL",
+      "owner": "IT-Support",
+      "title_de": "Ursache ungeklärt",
+      "finding_de": "Es liegt ein Fehler vor, dessen Code nicht im Katalog enthalten ist.",
+      "hypothesis_de": null,
+      "next_steps_de": [
+        "Vollständige Fehlermeldung im Quellsystem anfordern.",
+        "Fehlende Angaben ergänzen und den Fall neu bewerten."
+      ],
+      "read_retry_allowed": false,
+      "retry_text_de": "Nein. Die Ursache ist noch nicht belegt.",
+      "runbook_id": "RB-DE-025",
+      "trigger": "event"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+ "generated_by": "python -m simulator.dataset",
+ "profile": "isolated",
+ "seed": 42,
+ "as_of": "2026-01-15T09:15:00Z",
+ "totals": {
+  "messages": 4,
+  "processes": 2,
+  "interfaces": 3,
+  "suppliers": 20,
+  "grid_operators": 10,
+  "problem_scenarios": 1,
+  "problem_codes": 1
+ },
+ "processes": {
+  "PROC-2026-00482": "COMPLETED",
+  "PROC-2026-90001": "REJECTED"
+ },
+ "incidents": [
+  {
+   "scenario": "ISO2",
+   "code": "MASTER_DATA_REJECTED",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "MITTEL",
+   "process_id": "PROC-2026-90001",
+   "source_id": null,
+   "affected": 0
+  }
+ ],
+ "unassigned": [],
+ "quarantined": [],
+ "redelivered": []
+}

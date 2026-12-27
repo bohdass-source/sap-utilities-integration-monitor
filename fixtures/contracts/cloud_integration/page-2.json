@@ -1,0 +1,32 @@
+{
+ "d": {
+  "results": [
+   {
+    "__metadata": {
+     "id": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0003')",
+     "uri": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0003')",
+     "type": "com.sap.hci.api.MessageProcessingLog"
+    },
+    "MessageGuid": "AGlSIMULATION-0003",
+    "CorrelationId": "AGlCORRELATION-0003",
+    "IntegrationFlowName": "Demo_Lieferbeginn",
+    "Status": "FAILED",
+    "LogStart": "/Date(1768467840000)/",
+    "LogEnd": "/Date(1768467841000)/"
+   },
+   {
+    "__metadata": {
+     "id": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0004')",
+     "uri": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0004')",
+     "type": "com.sap.hci.api.MessageProcessingLog"
+    },
+    "MessageGuid": "AGlSIMULATION-0004",
+    "CorrelationId": "AGlCORRELATION-0004",
+    "IntegrationFlowName": "Demo Messwerte (alt)",
+    "Status": "SOMETHING_NEW",
+    "LogStart": "/Date(1768467900000)/",
+    "LogEnd": "/Date(1768467901000)/"
+   }
+  ]
+ }
+}

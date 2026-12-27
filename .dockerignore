@@ -1,0 +1,13 @@
+# Only what backend/Dockerfile copies may enter the build; .env in particular never does.
+*
+!backend
+!simulator
+!fixtures
+!runbooks
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+backend/tests

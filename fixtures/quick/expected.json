@@ -1,0 +1,152 @@
+{
+ "generated_by": "python -m simulator.dataset",
+ "profile": "quick",
+ "seed": 42,
+ "as_of": "2026-01-15T09:15:00Z",
+ "totals": {
+  "messages": 35,
+  "processes": 15,
+  "interfaces": 9,
+  "suppliers": 20,
+  "grid_operators": 10,
+  "problem_scenarios": 10,
+  "problem_codes": 10
+ },
+ "processes": {
+  "PROC-2026-00482": "BLOCKED",
+  "PROC-2026-00101": "COMPLETED",
+  "PROC-2026-00102": "WAITING_FOR_REPLY",
+  "PROC-2026-00122": "WAITING_FOR_REPLY",
+  "PROC-2026-00103": "COMPLETED",
+  "PROC-2026-00104": "COMPLETED",
+  "PROC-2026-00105": "COMPLETED",
+  "PROC-2026-00106": "UNKNOWN",
+  "PROC-2026-00107": "BLOCKED",
+  "PROC-2026-00108": "COMPLETED",
+  "PROC-2026-00109": "REJECTED",
+  "PROC-2026-00110": "COMPLETED",
+  "PROC-2026-00111": "WAITING_FOR_REPLY",
+  "PROC-2026-00131": "WAITING_FOR_REPLY",
+  "PROC-2026-00112": "BLOCKED"
+ },
+ "incidents": [
+  {
+   "scenario": "MAIN",
+   "code": "MISSING_MALO_ID",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 4,
+   "episode": 1,
+   "priority": "HOCH",
+   "process_id": "PROC-2026-00482",
+   "source_id": null,
+   "affected": 0
+  },
+  {
+   "scenario": "S02",
+   "code": "REPLY_MISSING_IDENT",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "MITTEL",
+   "process_id": "PROC-2026-00102",
+   "source_id": null,
+   "affected": 0
+  },
+  {
+   "scenario": "S04",
+   "code": "EVENT_CONFLICT",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "MITTEL",
+   "process_id": "PROC-2026-00104",
+   "source_id": null,
+   "affected": 0
+  },
+  {
+   "scenario": "S06",
+   "code": "COLLECT_UNAUTHORIZED",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "KRITISCH",
+   "process_id": null,
+   "source_id": "sim-msb-02",
+   "affected": 1
+  },
+  {
+   "scenario": "S07",
+   "code": "METER_PROCESSING_FAILED",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "HOCH",
+   "process_id": "PROC-2026-00107",
+   "source_id": null,
+   "affected": 0
+  },
+  {
+   "scenario": "S08",
+   "code": "REPLY_MISSING_MASTER_DATA",
+   "status": "OPEN",
+   "recovered": true,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "MITTEL",
+   "process_id": "PROC-2026-00108",
+   "source_id": null,
+   "affected": 0
+  },
+  {
+   "scenario": "S09",
+   "code": "MASTER_DATA_REJECTED",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "MITTEL",
+   "process_id": "PROC-2026-00109",
+   "source_id": null,
+   "affected": 0
+  },
+  {
+   "scenario": "S12",
+   "code": "METER_PLAUSIBILITY_FAILED",
+   "status": "CLOSED",
+   "recovered": true,
+   "occurrences": 1,
+   "episode": 1,
+   "priority": "MITTEL",
+   "process_id": "PROC-2026-00112",
+   "source_id": null,
+   "affected": 0
+  },
+  {
+   "scenario": "S12",
+   "code": "METER_PLAUSIBILITY_FAILED",
+   "status": "OPEN",
+   "recovered": false,
+   "occurrences": 1,
+   "episode": 2,
+   "priority": "MITTEL",
+   "process_id": "PROC-2026-00112",
+   "source_id": null,
+   "affected": 0
+  }
+ ],
+ "unassigned": [
+  "EV-S11-01"
+ ],
+ "quarantined": [
+  "EV-00104-02"
+ ],
+ "redelivered": [
+  "EV-00103-02",
+  "EV-00112-03"
+ ]
+}

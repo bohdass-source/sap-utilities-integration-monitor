@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-dev",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["API_INTERNAL_URL=http://127.0.0.1:8091", "npm", "--prefix", "frontend", "run", "dev", "--", "--port", "3101"],
+      "port": 3101
+    }
+  ]
+}

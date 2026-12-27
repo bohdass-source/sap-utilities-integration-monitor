@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: suim
+    type: file
+    allowUiUpdates: false
+    options: { path: /var/lib/dashboards }

@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --page: #f4f6f6;
+  --surface: #ffffff;
+  --raised: #eef2f2;
+  --line: #d5dcdc;
+  --field: #7d8a89;
+  --ink: #15201f;
+  --muted: #566362;
+  --accent: #0b6459;
+  --accent-strong: #084b43;
+  --accent-soft: #e2f0ee;
+  --on-accent: #ffffff;
+  --critical: #a3211a;
+  --critical-soft: #fbeae8;
+  --warning: #7a4d00;
+  --warning-soft: #fbf0d9;
+  --ok: #13603a;
+  --ok-soft: #e3f3ea;
+  --info: #1d548f;
+  --info-soft: #e5eff9;
+  --neutral: #485554;
+  --neutral-soft: #e9eded;
+  --chart-main: #257de0;
+  --chart-bad: #dc3c3d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #000000;
+    --surface: #181818;
+    --raised: #272727;
+    --line: #313131;
+    --field: #7f8a89;
+    --ink: #eef2f1;
+    --muted: #a5b0af;
+    --accent: #5cc4b4;
+    --accent-strong: #82d6c9;
+    --accent-soft: #1f1f1f;
+    --on-accent: #0b1a18;
+    --critical: #ff9b92;
+    --critical-soft: #1f1f1f;
+    --warning: #f1c062;
+    --warning-soft: #1f1f1f;
+    --ok: #7ed3a0;
+    --ok-soft: #1f1f1f;
+    --info: #93c1f0;
+    --info-soft: #1f1f1f;
+    --neutral: #c0c9c8;
+    --neutral-soft: #272727;
+    --chart-main: #338ced;
+    --chart-bad: #dc3c3d;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-critical: var(--critical);
+  --color-critical-soft: var(--critical-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-neutral: var(--neutral);
+  --color-neutral-soft: var(--neutral-soft);
+  --ease-settle: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--ink);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,33 @@
+{
+ "d": {
+  "results": [
+   {
+    "__metadata": {
+     "id": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0001')",
+     "uri": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0001')",
+     "type": "com.sap.hci.api.MessageProcessingLog"
+    },
+    "MessageGuid": "AGlSIMULATION-0001",
+    "CorrelationId": "AGlCORRELATION-0001",
+    "IntegrationFlowName": "Demo_MaLo_Anfrage",
+    "Status": "COMPLETED",
+    "LogStart": "/Date(1768467660000)/",
+    "LogEnd": "/Date(1768467662350)/"
+   },
+   {
+    "__metadata": {
+     "id": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0002')",
+     "uri": "https://tenant.example.test/api/v1/MessageProcessingLogs('AGlSIMULATION-0002')",
+     "type": "com.sap.hci.api.MessageProcessingLog"
+    },
+    "MessageGuid": "AGlSIMULATION-0002",
+    "CorrelationId": "AGlCORRELATION-0002",
+    "IntegrationFlowName": "Demo_Lieferbeginn",
+    "Status": "PROCESSING",
+    "LogStart": "/Date(1768467840000)/",
+    "LogEnd": "/Date(1768467840000)/"
+   }
+  ],
+  "__next": "https://tenant.example.test/api/v1/MessageProcessingLogs?$format=json&$orderby=LogStart%20asc&$skiptoken=2"
+ }
+}
