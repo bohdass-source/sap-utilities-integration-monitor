@@ -180,7 +180,6 @@ export const auditActions: Record<string, string> = {
   "incident.finding_revised": "Feststellung überprüft",
   "incident.opened": "Störung eröffnet",
   "incident.transitioned": "Störungsstatus geändert",
-  "explanation.fallback": "Modellantwort ersetzt",
   "observation.link_withdrawn": "Zuordnung zurückgenommen",
   "observation.linked": "Meldung zugeordnet",
   "policy.created": "Fristenregel angelegt",

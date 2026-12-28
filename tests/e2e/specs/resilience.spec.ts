@@ -22,6 +22,8 @@ async function anyCase(page: Page, position: number): Promise<Item> {
   return found;
 }
 
+/** The router of Next.js has an alert of its own on every page, which says nothing about a failure. */
+const failure = (page: Page) => page.locator("[role=alert]:not(#__next-route-announcer__)");
 const live = (page: Page) => expect(page.getByText("Live verbunden")).toBeVisible();
 
 test("a workspace switch in another tab closes the open dialog", async ({ page, context }) => {
@@ -47,18 +49,22 @@ test("a workspace switch in another tab closes the open dialog", async ({ page, 
 });
 
 test("a case disappears as soon as the server refuses it", async ({ page }) => {
-  await signIn(page, "support", work());
+  const csrf = await signIn(page, "support", work());
   const incident = await anyCase(page, 0);
   await page.goto(`/stoerungen/${incident.incident_key}`);
   await expect(page.getByTestId("process-id")).toBeVisible();
+  await live(page);
   await page.route(/\/api\/v1\/(incidents|processes)\//, (route) =>
     route.fulfill({
       status: 404,
       json: { error: { code: "NOT_FOUND", message_de: "Störung wurde nicht gefunden.", trace_id: "", details: {} } },
     }),
   );
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByRole("alert").first()).toBeVisible();
+  // Any change makes the page read again. This request does not pass the route above.
+  const path = `/incidents/${incident.incident_key}/comments`;
+  const changed = await command(page, csrf, path, { text: "Hinweis", expected_version: incident.version });
+  expect(changed.status()).toBe(200);
+  await expect(failure(page).first()).toBeVisible();
   await expect(page.getByTestId("process-id")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Zuweisen" })).toHaveCount(0);
 });
@@ -67,7 +73,7 @@ test("a failed request is not reported as 'no incident'", async ({ page }) => {
   await signIn(page, "support", read());
   await page.route("**/api/v1/incidents/*", (route) => route.fulfill({ status: 502, body: "" }));
   await page.goto("/prozesse/PROC-2026-00482");
-  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(failure(page).first()).toBeVisible();
   await expect(page.getByTestId("layer-incident")).toContainText("INC-");
   await expect(page.getByTestId("layer-incident")).not.toContainText("ohne Störung");
 });
@@ -172,7 +178,7 @@ test("filters show exactly what is applied", async ({ page }) => {
 
   await page.goto("/stoerungen?from=gestern");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Störungsmanagement");
-  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(failure(page).first()).toBeVisible();
 
   await page.goto("/stoerungen?page=99");
   await expect(page).toHaveURL(/page=1\b|stoerungen$/);
@@ -192,7 +198,7 @@ test("a failed sign-out is reported", async ({ page }) => {
   await page.goto("/");
   await page.route("**/auth/logout", (route) => route.fulfill({ status: 502, body: "" }));
   await page.getByRole("button", { name: "Abmelden" }).click();
-  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(failure(page).first()).toBeVisible();
   await expect(page).not.toHaveURL(/anmelden/);
 });
 
