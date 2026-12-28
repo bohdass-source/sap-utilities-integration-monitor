@@ -39,12 +39,19 @@ Consequences and limits:
 - If a log was deleted after its retention time, the last known status stays.
 - Without a business reference, messages appear under "Marktkommunikation", "Nicht zugeordnet". They raise no incident on their
   own, not even when they failed. Linking by hand is possible.
-- The token comes from the server configuration and is not renewed automatically.
+- The token comes from the server configuration and is not renewed automatically. After a refused login the
+  source is paused until `source resume`, see [operations.md](operations.md).
 
 To switch it on for a tenant you are allowed to read, set `CPI_LIVE_ENABLED=true`, `CPI_BASE_URL` (https) and
-`CPI_BEARER_TOKEN` in `.env`, restart the stack and add the source to a workspace with system clock. Use an
-account that may only read monitoring data. The first run against a real tenant has to be treated as a test.
+`CPI_BEARER_TOKEN` in `.env` and restart the stack. Use an account that may only read monitoring data. The first
+run against a real tenant has to be treated as a test. Real logs need a workspace of their own, because
+everything in a demo workspace is labelled as simulation; the command refuses such a workspace. `admin create`
+asks for a password and creates workspace and user:
 
 ```bash
-docker compose exec -T api python -m app.cli source create cpi-01 --workspace live --adapter cloud_integration --name "Cloud Integration"
+docker compose exec api python -m app.cli admin create leitung --workspace produktion
+```
+
+```bash
+docker compose exec -T api python -m app.cli source create cpi-01 --workspace produktion --adapter cloud_integration --name "Cloud Integration"
 ```

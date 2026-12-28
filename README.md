@@ -84,7 +84,8 @@ flowchart LR
 ```
 
 One transaction stores an event together with its processing job. The worker recalculates the whole process
-from its observation history, so late, repeated or reordered events lead to the same result. Details:
+from its observation history, so late, repeated or reordered events lead to the same result. If a source was not
+read, the monitor says "unknown" instead of blaming the partner. Details:
 [docs/architecture.md](docs/architecture.md).
 
 ## Input and output

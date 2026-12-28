@@ -76,7 +76,7 @@ delivered request.
 | `BREACHED` | violated, reply still missing |
 | `MET_LATE` | violated, reply arrived later. The violation stays in the history |
 | `OBSERVATION_GAP` | the source was not read up to the deadline, so nothing is proven |
-| `CANCELLED` | the wait no longer exists after a new evaluation |
+| `CANCELLED` | the wait no longer exists after a new evaluation. A violation that was already recorded stays visible |
 
 What counts is the time *in* the reply, not its arrival here. If a reply that was in time arrives late over
 the network, the finding is withdrawn and the correction is recorded in the incident and in the audit log.
@@ -90,7 +90,10 @@ A new policy version applies to waits that start afterwards; earlier waits keep 
 | Reading a log | this application | 3 repeats after the first try, only for network errors, 429, 502, 503, 504. Growing waiting time with random part, `Retry-After`, total budget of 60 seconds |
 | Background job | worker | 5 attempts, then `DEAD` and visible |
 
-401, 403 and invalid content are never repeated; the source is paused and one incident is opened for IT.
+401, 403 and an answer that cannot be read as a page of events are never repeated. The source is paused, one
+incident is opened for IT, and somebody has to resume it after the cause was fixed, see
+[operations.md](operations.md). A single unreadable entry does not stop the source. It is listed under
+Schnittstellen, and deadlines are not judged beyond it until somebody has checked it.
 "Erneut prüfen" only reads again. The answer to "should it be sent again?" comes from the rule catalogue
 and is always a decision for people; the application has no function for sending.
 

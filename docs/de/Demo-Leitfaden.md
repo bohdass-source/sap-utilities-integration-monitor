@@ -3,7 +3,8 @@
 > Übungsprojekt mit erfundenen Unternehmen, Kennungen und Meldungen. Keine Verbindung zu SAP oder Marktpartnern, keine Aussage zur Konformität mit GPKE, WiM, EDIFACT oder AS4.
 
 **Vorbereitung:** frischer Arbeitsbereich, damit der Fall offen ist. Zwei Browserfenster: `support` und, in einem
-privaten Fenster, `admin`. Beide im neuen Arbeitsbereich.
+privaten Fenster, `admin`. Nach dem Anmelden in beiden oben rechts den neuen Arbeitsbereich wählen. Jede Vorführung
+braucht einen neuen Namen, zum Beispiel `vorfuehrung-2`, denn der Fall ist nur einmal offen.
 
 ```bash
 docker compose exec -T api python -m app.cli demo seed --profile quick --workspace vorfuehrung

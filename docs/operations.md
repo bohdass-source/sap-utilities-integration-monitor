@@ -21,6 +21,35 @@ Migrations run automatically before the application starts. A backup is an ordin
 docker compose exec -T db pg_dump -U suim -Fc suim > backup.dump
 ```
 
+Keep `.env` together with the backup, protected like a password. Without the same `SOURCE_TOKEN_PEPPER` the
+service tokens of push sources are no longer accepted.
+
+## Changing a secret
+
+After each change in `.env`, run `docker compose up -d --wait`.
+
+| Value | What else to do |
+|---|---|
+| `DEMO_USER_PASSWORD` | run `demo seed` again for any profile. It renews the password of the demo users and leaves the data as it is |
+| `POSTGRES_PASSWORD` | the volume keeps the old one. Change it there first: `docker compose exec db psql -U suim -c "\password suim"` |
+| `SOURCE_TOKEN_PEPPER` | issue a new token for every push source: `source rotate-token` |
+| `SIMULATOR_TOKEN`, `CPI_BEARER_TOKEN`, `OPENAI_API_KEY` | nothing |
+
+A new `.env` with an old volume is the same situation as a changed `POSTGRES_PASSWORD`.
+
+## What is kept, and for how long
+
+The scheduler removes technical rows once an hour. Business history is never removed.
+
+| Data | Kept |
+|---|---|
+| Finished jobs, idempotency keys, reading attempts, expired sessions | 7 days |
+| Rows for live updates | 1 day |
+| Events, processes, incidents, notifications, outbox, reports, explanations, audit log, failed jobs | without limit |
+
+There is no function for deleting a workspace or archiving. The profile `live` therefore grows as long as it
+runs and is meant for short demonstrations.
+
 ## Profiles
 
 | Profile | Content | Workspace |
@@ -28,7 +57,7 @@ docker compose exec -T db pg_dump -U suim -Fc suim > backup.dump
 | `quick` | main case and S01 to S12, 35 messages | `quick` |
 | `full` | additionally 340 generated problem cases and normal traffic, 10,000 messages | `full` |
 | `isolated` | second company for the separation test | `isolated` |
-| `live` | continuous simulated events with the system clock | `live` |
+| `live` | continuous simulated events with the system clock. The first case appears after about 10 minutes | `live` |
 
 ```bash
 docker compose exec -T api python -m app.cli demo seed --profile full --seed 42
@@ -38,8 +67,17 @@ docker compose exec -T api python -m app.cli demo seed --profile full --seed 42
 docker compose exec -T api python -m app.cli demo verify --profile full
 ```
 
-`verify` compares the *initial* state with `fixtures/<profile>/expected.json` and ends with an error code if
-anything differs. After you have worked in a workspace it says so; create a fresh one instead:
+`verify` compares the *initial* state with `fixtures/<profile>/expected.json`. After you have worked in a
+workspace it says so; create a fresh one instead.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | no differences |
+| 1 | differences, each printed |
+| 2 | the workspace does not exist |
+| 3 | somebody changed the workspace |
+| 4 | processing did not finish in time |
+| 5 | the workspace holds another profile or seed |
 
 ```bash
 docker compose exec -T api python -m app.cli demo seed --profile quick --workspace versuch-2
@@ -59,9 +97,21 @@ docker compose exec -T api python -m app.cli demo seed --profile quick --workspa
 | `PENDING` with an old time | worker does not run or cannot keep up | logs of `worker`, then `docker compose restart worker` |
 | `LEASED` for more than a minute | worker died while working | nothing. After 60 seconds another worker takes over, without a second effect |
 | `DEAD` | failed 5 times | read `last_error`, remove the cause, then `jobs requeue-dead` |
-| source "Lesen angehalten" | login refused (401 or 403) | correct the access, then "Erneut prüfen" under Schnittstellen |
+| source "Lesen angehalten" | login refused (401 or 403), or the answer was not readable | correct the cause, then "Erneut prüfen" under Schnittstellen, or `source resume` (below) |
+| "Nicht lesbare Einträge" under Schnittstellen | single entries did not match the contract. Deadlines are not judged beyond them | check the original in the source, then confirm there or with `source acknowledge-rejected` |
 | source "Veraltet" | not read recently | check source and worker. Deadlines show a gap instead of violations until then |
 | deadline "Nicht beobachtbar" | the time after the last reading is unknown | read the source again |
+
+```bash
+docker compose exec -T api python -m app.cli source resume cpi-01 --workspace produktion
+```
+
+```bash
+docker compose exec -T api python -m app.cli source acknowledge-rejected datei-01 --workspace quick
+```
+
+Each visible browser window holds one connection for live updates. Browsers allow six connections to one
+address over HTTP/1.1, so with more than five visible windows pages may wait. Hidden tabs release theirs.
 
 Each error answer contains a `trace_id` that also appears in the JSON logs and in the audit log.
 

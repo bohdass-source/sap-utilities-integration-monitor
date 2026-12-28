@@ -6,7 +6,8 @@
 
 Öffnen Sie http://127.0.0.1:3000 (oder den Port aus der Ausgabe des Startskripts) und melden Sie sich mit einem
 Demobenutzer an. Das Kennwort steht als `DEMO_USER_PASSWORD` in der Datei `.env`. Oben sehen Sie immer den Hinweis
-„Simulation“ und die „Demozeit“. Rechts wechseln Sie den Arbeitsbereich.
+„Simulation“ und die „Demozeit“, in Arbeitsbereichen mit laufender Uhr stattdessen den „Datenstand“. Rechts wechseln
+Sie den Arbeitsbereich.
 
 ## Was die drei Angaben bedeuten
 
@@ -45,6 +46,7 @@ Demobenutzer an. Das Kennwort steht als `DEMO_USER_PASSWORD` in der Datei `.env`
 | Abweichende Fassungen vergleichen | „Marktkommunikation“, „Quarantäne“ |
 | Häufige Ursachen und Schnittstellen vergleichen | „Fehleranalyse“ |
 | Quelle erneut lesen | „Schnittstellen“, Schnittstelle öffnen, „Erneut prüfen“ |
+| Nicht lesbare Einträge einer Quelle prüfen und bestätigen | „Schnittstellen“, „Nicht lesbare Einträge“ (IT-Support, Beratung, Administration) |
 | Bericht erstellen | „Berichte“: filtern, Format wählen, herunterladen. Ein Bericht ändert sich später nicht mehr |
 | Entscheidungen nachvollziehen | „Audit-Protokoll“ |
 | Benutzer und Fristen verwalten | „Benutzerverwaltung“, „Interne Fristenregeln“ (Administration) |
@@ -54,7 +56,8 @@ Demobenutzer an. Das Kennwort steht als `DEMO_USER_PASSWORD` in der Datei `.env`
 | Anzeige | Bedeutung |
 |---|---|
 | Nicht beobachtbar | Die Quelle wurde seit der Frist nicht gelesen. Ob eine Antwort da ist, ist offen |
-| Lesen angehalten | Die Quelle hat die Anmeldung abgelehnt. IT muss den Zugang prüfen |
+| Lesen angehalten | Die Quelle hat die Anmeldung abgelehnt oder unlesbar geantwortet. IT muss die Ursache beheben und das Lesen fortsetzen |
+| Nicht lesbare Einträge | Einzelne Einträge entsprechen nicht dem Vertrag. Bis zur Prüfung werden spätere Fristen dieser Quelle nicht bewertet |
 | Quelle wiederholt | Das Quellsystem versucht es selbst erneut |
 | Keine Daten | Für diese Auswahl gibt es keine Grundlage. Das ist nicht dasselbe wie null |
 | „Die Störung wurde zwischenzeitlich geändert“ | Jemand war schneller. Seite neu laden, Stand prüfen, erneut entscheiden |

@@ -26,10 +26,11 @@ executor for the same job does not exist: the scheduler never does the work itse
    No transaction stays open during a network call.
 3. **Linking.** Only references decide, in this order: process id, operation id within the source,
    correlation id. One candidate links, several mean `AMBIGUOUS`, none means `PENDING` until the request
-   arrives. Similar times or texts never link anything. A person can link by hand, with a reason.
+   arrives. If a later request makes an earlier link by correlation ambiguous, the link is withdrawn and recorded.
+   Similar times or texts never link anything. A person can link by hand, with a reason.
 4. **Projection.** `domain/projection.py` calculates status, waiting time, deadlines and findings of one
    process from all its observations, sorted by business time. It is a pure function. Arrival order,
-   repetition and restarts therefore cannot change the result.
+   repetition and restarts therefore cannot change the result for the same linked events.
 5. **Incidents.** Findings are compared with the stored episodes. An aggregation key of process, operation
    and cause, together with a partial unique index, allows one active episode. An outage of a source gives one
    incident with a list of affected processes.
@@ -41,15 +42,17 @@ removes the race between a request and its reply. The measured effect is in [dem
 
 ## Lost visibility
 
-"No reply in the database" is only evidence if the source was read completely up to the deadline and nothing
-is waiting in the inbox. That moment is the *observation horizon*. Beyond it a deadline shows
-`OBSERVATION_GAP` and the process `UNKNOWN`, never a violation.
+"No reply in the database" is only evidence if the source was read completely up to the deadline. That moment
+is the *observation horizon* of the source. It ends before the oldest event that is still waiting, whose
+processing failed for good, or that nobody could read. A push source has to report at least every five minutes,
+by an event or a heartbeat. Beyond the horizon a deadline shows `OBSERVATION_GAP` and the process `UNKNOWN`,
+never a violation.
 
 ## Time
 
 Everything is stored in UTC and shown in Europe/Berlin. Demo workspaces have a fixed clock, 15 January 2026,
-10:15; continuing a scenario moves it forward. The workspace `live` uses the system clock. The label
-"Demozeit" is always visible.
+10:15; continuing a scenario moves it forward. All others, such as `live`, use the system clock. The header shows
+"Demozeit" for the first and "Datenstand" for the second kind.
 
 ## Data model
 
@@ -58,7 +61,7 @@ Workspace scope is part of every table with business data.
 | Group | Tables |
 |---|---|
 | Access | `workspaces`, `users`, `memberships`, `sessions` |
-| Sources | `sources`, `partners`, `interfaces`, `checkpoints`, `fetch_attempts` |
+| Sources | `sources`, `partners`, `interfaces`, `checkpoints`, `fetch_attempts`, `rejected_entries` |
 | Facts | `inbox`, `quarantine`, `observations`, `messages`, `links` |
 | Projection | `process_instances`, `process_steps`, `deadlines`, `policy_versions` |
 | Work | `incidents`, `incident_affected`, `incident_events`, `assignments`, `notifications` |

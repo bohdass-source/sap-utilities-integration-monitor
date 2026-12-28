@@ -53,9 +53,16 @@ time zone notation do not matter.
 
 A `422` *inside* an event is a normal, valid fact and is answered with 202.
 
+## Heartbeat
+
+`POST /api/v1/events/heartbeat` with the same token and no body answers 204 and says: "everything that happened
+so far has been sent". Without events nobody can tell a quiet sender from a broken one, so a deadline is judged
+only while the source has reported within the last five minutes, by an event or by this call.
+
 ## Push example
 
-Create the source once; the token is shown only then:
+Create the source once; the token is shown only then. A demo workspace has a fixed clock, so use times around
+15 January 2026 there, or a workspace with the system clock for real times:
 
 ```bash
 docker compose exec -T api python -m app.cli source create partner-01 --workspace quick --adapter push --name "Beispielquelle"
@@ -67,7 +74,13 @@ Send events with `Authorization: Bearer <token>` to `/api/v1/events`. This chang
 ## File import
 
 One JSON object per line in the folder `imports`, at most 20 MB and 32 kB per line. The file is read line by
-line, invalid lines are reported with their number, and a repeated import only finds duplicates.
+line, and a repeated import only finds duplicates. Invalid lines are reported with their number and stay listed as
+unreadable until a corrected copy of the same file was imported or somebody has confirmed them. The `source_id`
+in the file has to be the name of the source, which is created once:
+
+```bash
+docker compose exec -T api python -m app.cli source create datei-01 --workspace quick --adapter jsonl --name "Dateiimport"
+```
 
 ```bash
 docker compose exec -T api python -m app.cli import jsonl beispiel.jsonl --workspace quick --source datei-01

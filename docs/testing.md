@@ -47,8 +47,8 @@ cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm ru
 cd tests/e2e && npm ci && npx playwright install chromium && E2E_BASE_URL=http://127.0.0.1:3000 npm test
 ```
 
-Take the port from `WEB_PORT` in `.env`. Each run creates two workspaces (`e2e-story-…`, `e2e-read-…`), so it
-never touches your own data. `npm run test:smoke` runs the short selection used in CI, and
+Take the port from `WEB_PORT` in `.env`. Each run creates three workspaces (`e2e-story-…`, `e2e-read-…`,
+`e2e-work-…`), so it never touches your own data. They stay in the database afterwards. `npm run test:smoke` runs the short selection used in CI, and
 `npm run screenshots` renews the pictures in `docs/images`.
 
 | Variable | Default |
@@ -72,13 +72,19 @@ most two complete runs per minute are possible. Do not raise the limit for tests
 | 10:00, 15:00, exactly on time, change of clocks | `test_waiting_states`, `test_reply_around_the_deadline`, `test_duration_is_elapsed_time_across_the_clock_change` |
 | Parallel duplicates, conflicts and failures | `test_parallel_…` in `test_reliability.py` |
 | Crash before commit, lost lease, poison job, checkpoint, outbox | `test_crash_…`, `test_worker_that_lost_its_lease_cannot_commit`, `test_job_that_kills_every_worker_ends_as_dead`, `test_outbox_repeat_creates_no_second_notification` |
-| Roles, foreign workspace, CSRF, deactivated user, live updates, downloads | `test_access.py`, `test_reports.py` |
+| Roles, foreign workspace, CSRF, deactivated user, live updates, downloads | `test_access.py`, `test_guards.py`, `test_reports.py` |
+| The business role sees its own team only, in every list, figure, export and explanation | `test_team_scope.py` |
+| Missing replies are judged only while the source was observed | `test_observation_limits.py` |
+| Withdrawn and manual links | `test_linking.py` |
+| Failed requests, lost sessions and repeated clicks in the browser | `resilience.spec.ts`, `command.test.ts` |
 | Failing, slow or manipulated model, no external traffic by default | `test_explanations.py`, `test_search.py` |
 | Cloud Integration paging, links, changed status, unsafe configuration | `test_cloud_integration.py` |
 | Report equals list and API | `test_report_equals_list`, browser test "report equals the API and the history" |
+| Figures equal their lists; audit log cannot be changed | `test_figures.py` |
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs all of this for every push and pull request, plus a check for vulnerable
-packages and secrets. The full profile is a manual run with the option `full`. **It has not run on a remote
+For every push and pull request, `.github/workflows/ci.yml` runs the backend and frontend checks, a check for
+vulnerable packages and secrets, the quick profile and the short browser selection (`test:smoke`). The full
+profile and all browser tests are a manual run with the option `full`. **The workflow has not run on a remote
 server yet.** Local results are in [implementation-status.md](implementation-status.md).

@@ -13,16 +13,16 @@ real customer data. Please report a problem privately to the owner of the reposi
 | Deactivated user keeps working | The membership is checked with every request; open live connections end |
 | Foreign or forged events | Every source has its own service token, stored as a hash and shown once. The `source_id` of an event has to match the token |
 | Changed copy of an event | Quarantine; the first version stays valid |
-| Lost traces | Audit entries for decisions and administration; the database refuses changes of them |
-| Double click, network repeat | Idempotency key per command, version check per incident |
-| Sensitive text in error messages | Credentials, e-mail addresses, MaLo and MeLo numbers are removed before storage. Logs contain named fields only, never payloads or headers |
+| Lost traces | Audit entries for decisions and administration; triggers in the database refuse `UPDATE`, `DELETE` and `TRUNCATE`. The owner of the database could remove the triggers |
+| Double click, network repeat | Idempotency key per business command, version check per incident. Sign-in, sign-out and the change of the workspace have no key |
+| Sensitive text in error messages | Credentials, e-mail addresses, telephone numbers, IBAN, MaLo, MeLo and meter numbers are removed by patterns before storage. Names and addresses are not recognized. Logs contain named fields only, never payloads or headers |
 | Manipulated link of a source | A "next page" link may only lead to the same resource, because the credentials travel with it. The user interface accepts no addresses at all |
 | Formulas in exported files | Cells that start like a formula are neutralized in CSV and XLSX |
 | Instructions inside messages | Text from messages is passed to a model as data only. The model has no tools; its answer has to match a schema and may only cite the evidence and runbooks it received |
-| Data leaves the computer | No external call by default. OpenAI needs provider, key and a second switch, and then every single question has to be asked for explicitly. Identifiers are replaced by aliases first |
+| Data leaves the computer | No external call by default. OpenAI needs provider, key and a second switch, and then every single question has to be asked for explicitly. Known identifiers are removed or replaced by aliases first; see the limit in [docs/ai.md](docs/ai.md) |
 
-Tests for these points: `backend/tests/integration/test_access.py`, `test_reliability.py`,
-`test_explanations.py` and `test_cloud_integration.py`.
+Tests for these points: `test_access.py`, `test_team_scope.py`, `test_guards.py`, `test_figures.py`,
+`test_reliability.py`, `test_explanations.py` and `test_cloud_integration.py` in `backend/tests/integration`.
 
 ## Containers
 
