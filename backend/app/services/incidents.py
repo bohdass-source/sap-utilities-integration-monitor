@@ -245,24 +245,61 @@ def _hand_over(
         finding = findings.get(incident.aggregation_key)
         if finding is None or not is_active(incident):
             continue
-        own = {o.key: o.at for o in finding.occurrences}
         elsewhere = {
-            o.key: key
+            occurrence.key: key
             for key, other in findings.items()
             if other.code == finding.code and key != incident.aggregation_key
-            for o in other.occurrences
+            for occurrence in other.occurrences
         }
-        moved = {key for key in incident.occurrence_ids if key not in own and key in elsewhere}
+        own = {occurrence.key for occurrence in finding.occurrences}
+        moved = [key for key in incident.occurrence_ids if key not in own and key in elsewhere]
+        reported = {
+            o
+            for i in incidents
+            if i is not incident and i.rule_code == finding.code
+            for o in i.occurrence_ids
+        }
+        if len(moved) == len(incident.occurrence_ids) and own <= reported:
+            # Nothing would be left of it, so the whole incident follows its occurrences.
+            target = elsewhere[moved[-1]]
+            if not _assign_operation(session, incident, target, findings[target], incidents, now):
+                continue
+            finding = findings[target]
+            moved = [key for key in moved if elsewhere[key] != target]
         if not moved:
             continue
-        kept = [key for key in incident.occurrence_ids if key not in moved]
-        times = [own[key] for key in kept if key in own] or list(own.values())
-        incident.occurrence_ids, incident.occurrence_count = kept, len(kept)
-        incident.first_occurrence_at, incident.last_occurrence_at = min(times), max(times)
+        incident.occurrence_ids = [key for key in incident.occurrence_ids if key not in moved]
+        incident.occurrence_count = len(incident.occurrence_ids)
+        # Without a remaining one the incident gets the occurrences of its own finding right after this.
+        times = [o.at for o in finding.occurrences if o.key in incident.occurrence_ids]
+        times = times or [o.at for o in finding.occurrences if o.key not in reported]
+        if times:
+            incident.first_occurrence_at, incident.last_occurrence_at = min(times), max(times)
         incident.version += 1
         steps = sorted({findings[elsewhere[key]].operation_id for key in moved})
         comment = f"{len(moved)} Vorkommen gehören zu Schritt: {', '.join(steps)}"
         add_event(session, incident, "OCCURRENCES_MOVED", now, comment=comment)
+
+
+def _assign_operation(
+    session: AsyncSession,
+    incident: Incident,
+    key: str,
+    finding: Finding,
+    incidents: Sequence[Incident],
+    now: datetime,
+) -> bool:
+    """Make it the next episode of the other operation, unless that one has an active incident already."""
+    episodes = [i for i in incidents if i.aggregation_key == key]
+    if any(is_active(i) for i in episodes):
+        return False
+    previous = max(episodes, key=lambda i: i.episode_no, default=None)
+    incident.aggregation_key, incident.operation_id = key, finding.operation_id
+    incident.episode_no = previous.episode_no + 1 if previous else 1
+    incident.previous_incident_id = previous.id if previous else None
+    incident.version += 1
+    add_event(session, incident, "OPERATION_ASSIGNED", now, comment=f"Schritt: {finding.operation_id}")
+    return True
 
 
 def _under_other_operation(incidents: Sequence[Incident], finding: Finding) -> list[Incident]:

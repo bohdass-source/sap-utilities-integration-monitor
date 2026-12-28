@@ -9,6 +9,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from app.domain import linking
 from app.domain.enums import IncidentStatus, Role
 from app.persistence.db import transaction
 from app.persistence.models import (
@@ -16,6 +17,7 @@ from app.persistence.models import (
     Deadline,
     IncidentEvent,
     Interface,
+    Link,
     Notification,
     Observation,
     Partner,
@@ -482,6 +484,44 @@ def random_messages(rng: random.Random) -> list[dict[str, Any]]:
     return found
 
 
+async def assert_links_follow_from_all_facts(feed: Feed) -> None:
+    """The service reads only what a new message may concern. The rules over everything must agree with it."""
+    async with transaction() as session:
+        stored = (
+            await session.execute(
+                select(Observation, Link)
+                .outerjoin(Link, Link.observation_id == Observation.id)
+                .where(Observation.workspace_id == feed.workspace_id)
+            )
+        ).all()
+    facts, rest = linking.Facts(), {}
+    for o, stored_link in stored:
+        by_hand = stored_link is not None and stored_link.method == "MANUAL"
+        if o.process_id and (by_hand or stored_link is None):
+            facts.add(o.process_id, o.source_id, o.operation_id, o.correlation_id, by_hand=by_hand)
+            if not by_hand:
+                facts.partners[o.process_id] |= {
+                    p for p in (o.sender_partner_key, o.receiver_partner_key) if p
+                }
+        elif not o.process_ref:
+            rest[o.id] = (o, stored_link)
+    messages = [
+        linking.Unassigned(
+            o.id,
+            o.source_id,
+            o.operation_id,
+            o.correlation_id,
+            frozenset(p for p in (o.sender_partner_key, o.receiver_partner_key) if p),
+        )
+        for o, _ in rest.values()
+    ]
+    for message_id, decision in linking.decide(facts, messages).items():
+        o, stored_link = rest[message_id]
+        method = stored_link.method if stored_link else None
+        expected = (decision.state, decision.process_id, decision.method, decision.reason)
+        assert (o.link_state, o.process_id, method, o.link_reason) == expected, o.event_id
+
+
 async def outcome(feed: Feed) -> tuple[Any, ...]:
     async with transaction() as session:
         rows = await session.scalars(select(Process).where(Process.workspace_id == feed.workspace_id))
@@ -516,11 +556,49 @@ async def test_random_messages_lead_to_the_same_result_in_every_order(
             size = rng.randint(1, 3)
             batch, rest = rest[:size], rest[size:]
             await send(client, feed, *[feed.event(**message) for message in batch])
+            await assert_links_follow_from_all_facts(feed)
             states = await link_states(feed)
             if waiting and "HAND" in states and "P-A" in {k[:3] for k in states}:
                 await link(feed, "HAND", "P-A")
+                await assert_links_follow_from_all_facts(feed)
                 waiting = False
         result = await outcome(feed)
         expected = expected or result
         assert result == expected, [m["event_id"] for m in messages]
         rng.shuffle(messages)
+
+
+async def test_partner_named_under_another_operation_withdraws_a_foreign_reply(
+    client: httpx.AsyncClient,
+) -> None:
+    """Both processes use the same operation id, and only one of them has named its partners at first."""
+    for order in ([0, 1, 2, 3, 4], [0, 1, 3, 4, 2]):
+        feed = await new_feed(at(9, 10))
+        events = [
+            submit(feed, "A1", "09:00", "P-A", "SHARED", **between(LF, NB)),
+            submit(feed, "B1", "09:01", "P-B", "SHARED"),
+            confirm(feed, "R", "09:03", operation_id="SHARED", **between("NB-009", "LF-009")),
+            submit(feed, "B2", "09:02", "P-B", "OTHER", **between("LF-015", "NB-015")),
+            confirm(feed, "RB2", "09:04", operation_id="OTHER", **between("NB-015", "LF-015")),
+        ]
+        for position in order:
+            await send(client, feed, events[position])
+        assert (await link_states(feed))["R"] == "AMBIGUOUS", order
+        assert (await process_of(feed.workspace_id, "P-B")).business_status == "WAITING_FOR_REPLY"
+
+
+async def test_incident_follows_its_only_refusal_to_another_operation(
+    client: httpx.AsyncClient, feed: Feed
+) -> None:
+    await clock(feed, at(9, 7))
+    first = submit(feed, "A", "09:00", "P-1", "OP1")
+    await send(client, feed, first, confirm(feed, "RA", "09:05", "REJECTED", operation_id="OP1"))
+    await close_first(feed, at(9, 7), IncidentStatus.RESOLVED)
+    await clock(feed, at(9, 30))
+    second = confirm(feed, "RB", "09:25", "REJECTED", process_id="P-1")
+    await send(client, feed, submit(feed, "A2", "09:20", "P-1", "OP1"), second)
+    assert await refusals(feed) == [("OP1", False, ["RA"]), ("OP1", False, ["RB"])]
+    # Now two requests were open when the refusal came, so nobody knows which one it means.
+    await send(client, feed, submit(feed, "B", "09:21", "P-1", "OP2"))
+    assert await refusals(feed) == [("-", False, ["RB"]), ("OP1", False, ["RA"])]
+    assert await count(Notification, feed.workspace_id) == 2

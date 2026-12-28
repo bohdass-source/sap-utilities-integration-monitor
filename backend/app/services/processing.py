@@ -214,7 +214,7 @@ class _Correlator:
     ) -> dict[uuid.UUID, tuple[Observation, Link | None]]:
         """Messages without a process reference that share an id with a change, directly or through others.
 
-        A process counts as well: when it gets to know a partner, its correlation ids have to be read again.
+        A process counts as well: when it gets to know a partner, everything with its ids is judged anew.
         """
         s, ws = self.session, self.workspace.id
         found: dict[uuid.UUID, tuple[Observation, Link | None]] = {
@@ -225,13 +225,13 @@ class _Correlator:
         correlations.add(o.correlation_id for o in changed)
         processes.add(self.touched)
         while operations.unread or correlations.unread or processes.unread:
-            correlations.add(
-                await s.scalars(
-                    _linked(ws, Observation.correlation_id)
-                    .where(Observation.process_id.in_(processes.take()))
-                    .where(or_(Link.id.is_(None), Link.method != "CORRELATION_ID"))
-                )
-            )
+            for row in await s.execute(
+                _linked(ws, Observation.operation_id, Observation.correlation_id)
+                .where(Observation.process_id.in_(processes.take()))
+                .where(or_(Link.id.is_(None), Link.method != "CORRELATION_ID"))
+            ):
+                operations.add([row.operation_id])
+                correlations.add([row.correlation_id])
             rows = await s.execute(
                 select(Observation, Link)
                 .outerjoin(Link, Link.observation_id == Observation.id)

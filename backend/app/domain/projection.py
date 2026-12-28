@@ -4,6 +4,7 @@
 late or repeated event cannot overwrite a newer state. The worker re-runs it whenever something changes.
 """
 
+from bisect import insort
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -254,15 +255,20 @@ def _adopt_replies(grouped: dict[ExchangeKey, list[Obs]]) -> dict[ExchangeKey, l
     """
     asking = [key for key, events in grouped.items() if any(e.step == key[1] for e in events)]
     result = {key: list(grouped[key]) for key in grouped if key[1] is None or key in asking}
+    exchanges = {key: _Exchange(key, grouped[key]) for key in asking}
     for origin, events in sorted(_orphans(grouped, result), key=lambda item: item[1][0].sort_key):
-        askers = [key for key in asking if key[1] == origin[1]]
-        earlier = {key: _until(events[0], result[key]) for key in askers}
-        asked = [key for key in askers if any(_is_delivered_request(e, key) for e in earlier[key])]
-        waiting = [key for key in asked if _is_open(key, earlier[key])]
+        askers = [exchanges[key] for key in asking if key[1] == origin[1]]
+        for exchange in askers:
+            exchange.advance(events[0].occurred_at)
+        asked = [exchange for exchange in askers if exchange.delivered]
+        waiting = [exchange for exchange in asked if exchange.is_open]
         # Without an open request it repeats an answer, or its request was logged after it.
         possible = waiting or asked or askers
-        target = possible[0] if len(possible) == 1 else origin
-        result.setdefault(target, []).extend(events)
+        if len(possible) == 1:
+            possible[0].add(events)
+            result[possible[0].key].extend(events)
+        else:
+            result.setdefault(origin, []).extend(events)
     return {key: sorted(events, key=lambda e: e.sort_key) for key, events in result.items()}
 
 
@@ -289,40 +295,48 @@ def _answers(event: Obs) -> bool:
     )
 
 
-def _until(reply: Obs, events: Iterable[Obs]) -> list[Obs]:
-    return sorted((e for e in events if e.occurred_at <= reply.occurred_at), key=lambda e: e.sort_key)
-
-
-def _is_delivered_request(event: Obs, key: ExchangeKey) -> bool:
-    """A request that failed never reached the partner, so nobody can answer it."""
-    return event.step == key[1] and classify_failure(event, STEPS.get(event.step)) is None
-
-
-def _is_open(key: ExchangeKey, events: Iterable[Obs]) -> bool:
-    """Whether the partner still owed an answer after these events.
+class _Exchange:
+    """Follows one exchange through time and knows whether the partner still owes an answer.
 
     After a refusal a new message asks again. A further status of the refused message does not.
     """
-    is_open = False
-    may_ask = True  # a request opens the exchange: at the start and after a failure or refusal
-    early = False  # a refusal was logged before its request
-    asked: set[str | None] = set()
-    answered: set[str | None] = set()
-    for event in events:
+
+    def __init__(self, key: ExchangeKey, events: Iterable[Obs]) -> None:
+        self.key = key
+        self.is_open = False
+        self.delivered = False  # a request that failed never reached the partner, so nobody can answer it
+        self._events = sorted(events, key=lambda e: e.sort_key)
+        self._position = 0
+        self._may_ask = True  # a request opens the exchange: at the start and after a failure or refusal
+        self._early = False  # a refusal was logged before its request
+        self._asked: set[str | None] = set()
+        self._answered: set[str | None] = set()
+
+    def add(self, events: Iterable[Obs]) -> None:
+        for event in events:
+            insort(self._events, event, lo=self._position, key=lambda e: e.sort_key)
+
+    def advance(self, moment: datetime) -> None:
+        while self._position < len(self._events) and self._events[self._position].occurred_at <= moment:
+            self._see(self._events[self._position])
+            self._position += 1
+
+    def _see(self, event: Obs) -> None:
         failed = classify_failure(event, STEPS.get(event.step)) is not None
         if _answers(event):
-            is_open, may_ask, answered = False, failed and bool(asked), set(asked)
-            early = failed and not asked
-        elif event.step == key[1]:
+            self._early = failed and not self._asked
+            self.is_open, self._may_ask = False, failed and bool(self._asked)
+            self._answered = set(self._asked)
+        elif event.step == self.key[1]:
             if failed:
-                is_open, may_ask, early = False, True, False
-            elif early:
-                may_ask, early = True, False
-                answered.add(event.message_id)
-            elif may_ask and (event.message_id is None or event.message_id not in answered):
-                is_open, may_ask = True, False
-            asked.add(event.message_id)
-    return is_open
+                self.is_open, self._may_ask, self._early = False, True, False
+            elif self._early:
+                self._may_ask, self._early = True, False
+                self._answered.add(event.message_id)
+            elif self._may_ask and (event.message_id is None or event.message_id not in self._answered):
+                self.is_open, self._may_ask = True, False
+            self.delivered = self.delivered or not failed
+            self._asked.add(event.message_id)
 
 
 def _is_error(event: Obs) -> bool:

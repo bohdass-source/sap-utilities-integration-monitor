@@ -71,3 +71,14 @@ def test_manual_link_counts_only_where_nothing_else_is_known() -> None:
     facts.add(B, SOURCE, "OP-H", "H", by_hand=True)
     messages = message("OP-A"), message(None, "C"), message("OP-H"), message(None, "H")
     assert answer(facts, *messages) == [A, A, B, B]
+
+
+def test_ids_of_different_processes_need_a_person() -> None:
+    facts = Facts()
+    facts.add(A, SOURCE, "1", None, by_hand=False)
+    facts.add(B, SOURCE, "1", None, by_hand=False)
+    facts.add(uuid.uuid4(), SOURCE, None, "C", by_hand=False)
+    reply = message("1", "C")
+    decision = decide(facts, [reply])[reply.id]
+    assert decision.state is LinkState.AMBIGUOUS
+    assert decision.reason == "Operation und Korrelation gehören zu verschiedenen Vorgängen."

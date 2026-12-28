@@ -13,6 +13,7 @@ import uuid
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from app.domain.enums import LinkState
 
@@ -39,6 +40,14 @@ class Unassigned:
     @property
     def operation(self) -> Operation | None:
         return (self.source_id, self.operation_id) if self.operation_id else None
+
+
+@dataclass(frozen=True)
+class _Reference:
+    """Where the ids of a message lead, and which of these processes its partners do not contradict."""
+
+    known: frozenset[uuid.UUID]
+    fitting: frozenset[uuid.UUID]
 
 
 @dataclass(frozen=True)
@@ -92,12 +101,23 @@ def decide(facts: Facts, messages: Sequence[Unassigned]) -> dict[uuid.UUID, Deci
             facts.partners[process_id] |= message.partners
 
     rest = [message for message in messages if message.id not in decisions]
-    own = {message.id: _by_correlation(facts, message) for message in rest}
+    # Thousands of messages may share one reference, so each kind of message is looked up only once.
+    looked_up: dict[Any, _Reference | None] = {}
+    own: dict[uuid.UUID, _Reference | None] = {}
+    for message in rest:
+        kind = (
+            message.operation if _named(facts, message) else None,
+            message.correlation_id,
+            message.partners,
+        )
+        if kind not in looked_up:
+            looked_up[kind] = _by_correlation(facts, message)
+        own[message.id] = looked_up[kind]
     siblings: dict[Operation, set[uuid.UUID]] = defaultdict(set)
     for message in rest:
-        candidates = own[message.id]
-        if message.operation and not _named(facts, message) and candidates and len(candidates) == 1:
-            siblings[message.operation] |= candidates
+        reference = own[message.id]
+        if message.operation and not _named(facts, message) and reference and len(reference.fitting) == 1:
+            siblings[message.operation] |= reference.fitting
     for message in rest:
         decisions[message.id] = _conclude(message, own[message.id], siblings)
     return decisions
@@ -114,16 +134,16 @@ def _named(facts: Facts, message: Unassigned) -> set[uuid.UUID]:
     return facts.operations.get(message.operation) or facts.operations_by_hand.get(message.operation, set())
 
 
-def _by_correlation(facts: Facts, message: Unassigned) -> set[uuid.UUID] | None:
-    """Processes that fit, or None if nothing is known about the references of the message."""
+def _by_correlation(facts: Facts, message: Unassigned) -> _Reference | None:
+    """None if nothing is known about the ids of the message."""
     reference = message.correlation_id or ""
     known = facts.correlations.get(reference) or facts.correlations_by_hand.get(reference)
     several = _named(facts, message)  # two processes use this operation id
-    if several:
-        known = known & several if known else several
-    if not known:
+    if not known and not several:
         return None
-    return {p for p in known if not _contradicts(message.partners, facts.partners.get(p, set()))}
+    known = known & several if known and several else known or several
+    fitting = (p for p in known if not _contradicts(message.partners, facts.partners.get(p, set())))
+    return _Reference(frozenset(known), frozenset(fitting))
 
 
 def _contradicts(named: frozenset[str], known: set[str]) -> bool:
@@ -134,18 +154,19 @@ def _contradicts(named: frozenset[str], known: set[str]) -> bool:
 
 
 def _conclude(
-    message: Unassigned, own: set[uuid.UUID] | None, siblings: Mapping[Operation, set[uuid.UUID]]
+    message: Unassigned, own: _Reference | None, siblings: Mapping[Operation, set[uuid.UUID]]
 ) -> Decision:
     same_operation = siblings.get(message.operation, set()) if message.operation else set()
-    candidates = own
-    if own is None:
-        candidates = same_operation or None
-    elif len(own) > 1 and len(own & same_operation) == 1:
-        candidates = own & same_operation
-    if candidates is None:
+    candidates = own.fitting if own else frozenset(same_operation)
+    if len(candidates) > 1 and len(candidates & same_operation) == 1:
+        candidates &= same_operation
+    if not own and not candidates:
         if message.operation_id or message.correlation_id:
             return Decision(LinkState.PENDING, reason="Zu der Referenz gibt es noch keinen Vorgang.")
         return Decision(LinkState.AMBIGUOUS, reason="Die Meldung enthält keine auswertbare Referenz.")
+    if own and not own.known:
+        reason = "Operation und Korrelation gehören zu verschiedenen Vorgängen."
+        return Decision(LinkState.AMBIGUOUS, reason=reason)
     if not candidates:
         return Decision(LinkState.AMBIGUOUS, reason="Die Partnerangaben widersprechen dem Vorgang.")
     if len(candidates) > 1:
