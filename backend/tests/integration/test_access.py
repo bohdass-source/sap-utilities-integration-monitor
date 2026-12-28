@@ -48,6 +48,12 @@ COMMANDS: list[tuple[str, str, dict[str, Any] | None, set[str]]] = [
     ),
     (f"/interfaces/{SOME_ID}/refresh", "POST", None, {"admin", "beratung", "support"}),
     (
+        f"/rejected/{SOME_ID}/acknowledge",
+        "POST",
+        {"reason": "Mindestens zehn"},
+        {"admin", "beratung", "support"},
+    ),
+    (
         f"/observations/{SOME_ID}/link",
         "POST",
         {"process_id": "PROC-X", "reason": "Mindestens zehn", **FAR},

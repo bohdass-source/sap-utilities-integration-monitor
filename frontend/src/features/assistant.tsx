@@ -12,7 +12,10 @@ export function Assistant() {
   const { values, set } = useUrlState();
   const status = useApi<Schemas["AssistantStatus"]>("/assistant");
   const queue = useApi<Schemas["IncidentPage"]>("/incidents", { status: "ACTIVE", page_size: 25 });
-  const chosen = values.fall ?? queue.data?.items[0]?.incident_key;
+  const [first, setFirst] = useState<string>();
+  const top = queue.data?.items[0]?.incident_key;
+  if (!first && top) setFirst(top);
+  const chosen = values.fall ?? first;
   const detail = useApi<Schemas["IncidentDetail"]>(chosen ? `/incidents/${encodeURIComponent(chosen)}` : null);
   const pick = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

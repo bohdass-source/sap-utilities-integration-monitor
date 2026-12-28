@@ -1,12 +1,14 @@
 "use client";
 
+import { type FormEvent, useState } from "react";
+
 import { Direction, Status } from "@/components/status";
 import { Table } from "@/components/table";
-import { Badge, Button, Card, Empty, ErrorNotice, Facts, Loaded, Notice, PageHeader, TextLink } from "@/components/ui";
+import { Badge, Button, Card, Dialog, Empty, ErrorNotice, Facts, Field, Loaded, Notice, PageHeader, TextLink } from "@/components/ui";
 import { When } from "@/features/columns";
-import { useCommand } from "@/features/incident-actions";
-import { type Schemas, send, useApi } from "@/lib/api";
-import { formatFull, formatNumber, UNKNOWN } from "@/lib/format";
+import { type Schemas, useApi } from "@/lib/api";
+import { useCommand } from "@/lib/command";
+import { countOf, formatFull, formatNumber, UNKNOWN } from "@/lib/format";
 import { useSession } from "@/lib/session";
 
 export function Interfaces() {
@@ -61,6 +63,7 @@ export function Interfaces() {
                 ]}
               />
             </Card>
+            {data.rejected_total > 0 && <Rejected items={data.rejected} total={data.rejected_total} />}
             <Card title="Anbindung an SAP">
               <ul className="space-y-2">
                 {data.connectors.map((connector) => (
@@ -82,6 +85,74 @@ export function Interfaces() {
         )}
       </Loaded>
     </>
+  );
+}
+
+/** Entries that arrived but could not be interpreted. Until somebody has checked them, they hold deadlines open. */
+function Rejected({ items, total }: { items: Schemas["RejectedOut"][]; total: number }) {
+  const { me } = useSession();
+  const [chosen, setChosen] = useState<Schemas["RejectedOut"] | null>(null);
+  const command = useCommand();
+  const close = () => {
+    setChosen(null);
+    command.reset();
+  };
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!chosen) return;
+    const reason = String(new FormData(event.currentTarget).get("reason")).trim();
+    if ((await command.run("POST", `/rejected/${chosen.id}/acknowledge`, { reason })) === "done") close();
+  };
+  return (
+    <Card title="Nicht lesbare Einträge" flush>
+      <p className="px-4 pb-3 text-muted">
+        {countOf(total, "Eintrag entspricht", "Einträge entsprechen")} nicht dem Ereignisvertrag. Der Inhalt wird nicht
+        gespeichert. Solange ein Eintrag ungeprüft ist, gilt der Zeitraum danach für diese Quelle als nicht vollständig
+        beobachtet.
+        {total > items.length && ` Angezeigt werden die ältesten ${formatNumber(items.length)}.`}
+      </p>
+      <Table
+        caption="Nicht lesbare Einträge"
+        rows={items}
+        rowKey={(row) => row.id}
+        columns={[
+          { header: "Quelle", cell: (row) => <span className="font-mono text-xs">{row.source}</span> },
+          { header: "Referenz", cell: (row) => <span className="font-mono text-xs">{row.reference}</span> },
+          { header: "Grund", cell: (row) => <span className="font-mono text-xs">{row.error}</span> },
+          { header: "Zeitpunkt", cell: (row) => <When at={row.occurred_at} /> },
+          ...(me.role === "AUDITOR"
+            ? []
+            : [
+                {
+                  header: "Aktion",
+                  cell: (row: Schemas["RejectedOut"]) => (
+                    <Button size="small" aria-label={`${row.reference} als geprüft markieren`} onClick={() => setChosen(row)}>
+                      Als geprüft markieren
+                    </Button>
+                  ),
+                },
+              ]),
+        ]}
+      />
+      <Dialog title="Eintrag als geprüft markieren" open={chosen !== null} onClose={close}>
+        <form onSubmit={submit} className="space-y-3">
+          <p>
+            Prüfen Sie den Eintrag <span className="font-mono text-xs">{chosen?.reference}</span> im Quellsystem. Danach
+            werden die Fristen dieser Quelle wieder bewertet.
+          </p>
+          <Field label="Ergebnis der Prüfung" hint="Mindestens 10 Zeichen. Der Text erscheint im Audit-Protokoll.">
+            {(props) => <textarea {...props} name="reason" rows={3} required minLength={10} maxLength={500} />}
+          </Field>
+          {command.error !== undefined && <ErrorNotice error={command.error} />}
+          <div className="flex justify-end gap-2">
+            <Button onClick={close}>Abbrechen</Button>
+            <Button type="submit" variant="primary" busy={command.busy}>
+              Prüfung speichern
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+    </Card>
   );
 }
 
@@ -111,7 +182,7 @@ export function InterfaceView({ interfaceId }: { interfaceId: string }) {
               {me.role !== "AUDITOR" && (
                 <Button
                   busy={command.busy}
-                  onClick={() => void command.run(() => send("POST", `/interfaces/${item.id}/refresh`))}
+                  onClick={() => void command.run("POST", `/interfaces/${item.id}/refresh`)}
                 >
                   Erneut prüfen
                 </Button>

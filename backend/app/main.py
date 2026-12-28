@@ -121,7 +121,11 @@ def create_app() -> FastAPI:
     for module in routers:
         app.include_router(module.router, prefix="/api/v1")
     app.get("/health", tags=["Betrieb"])(health)
-    app.get("/ready", tags=["Betrieb"])(ready)
+    app.get(
+        "/ready",
+        tags=["Betrieb"],
+        responses={503: {"description": "Datenbank nicht erreichbar oder Migration ausstehend"}},
+    )(ready)
     app.get("/metrics", tags=["Betrieb"], include_in_schema=False)(prometheus)
     return app
 

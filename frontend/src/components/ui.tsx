@@ -182,7 +182,10 @@ export function Skeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
-/** Shows loading, failure and emptiness the same way everywhere; stale data stays visible on errors. */
+/** Data that the server no longer grants must not stay on screen. */
+export const isRefused = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
+
+/** Shows loading, failure and emptiness the same way everywhere; stale data stays visible on outages. */
 export function Loaded<T>({
   result,
   rows,
@@ -199,7 +202,9 @@ export function Loaded<T>({
           <ErrorNotice error={result.error} onRetry={() => void result.mutate()} />
         </div>
       )}
-      {result.data !== undefined ? children(result.data) : result.error === undefined && <Skeleton rows={rows} />}
+      {result.data !== undefined && !isRefused(result.error)
+        ? children(result.data)
+        : result.error === undefined && <Skeleton rows={rows} />}
     </>
   );
 }

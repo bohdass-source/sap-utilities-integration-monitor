@@ -3,6 +3,7 @@ import type { Column } from "@/components/table";
 import { TextLink } from "@/components/ui";
 import type { Schemas } from "@/lib/api";
 import { formatDateTime, UNKNOWN } from "@/lib/format";
+import { openAnswer } from "@/lib/labels";
 
 const Mono = ({ children }: { children: React.ReactNode }) => (
   <span className="font-mono text-xs whitespace-nowrap">{children}</span>
@@ -155,7 +156,8 @@ export const deadlineColumns: Column<Schemas["DeadlineItem"]>[] = [
   { header: "Frist endet", sort: "breach_at", cell: (row) => <When at={row.breach_at} /> },
   {
     header: "Antwort",
-    cell: (row) => (row.resolved_at ? <When at={row.resolved_at} /> : <span className="text-muted">Fehlt</span>),
+    cell: (row) =>
+      row.resolved_at ? <When at={row.resolved_at} /> : <span className="text-muted">{openAnswer(row.state)}</span>,
   },
   { header: "Quelle", cell: (row) => <Status kind="freshness" code={row.freshness} /> },
 ];

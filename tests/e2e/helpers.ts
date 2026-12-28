@@ -3,6 +3,8 @@ import { type APIResponse, expect, type Page } from "@playwright/test";
 export const MAIN = "PROC-2026-00482";
 export const story = () => process.env.E2E_STORY ?? "";
 export const read = () => process.env.E2E_READ ?? "";
+/** For tests that change incidents in ways the other tests must not notice. */
+export const work = () => process.env.E2E_WORK ?? "";
 export const password = () => process.env.DEMO_USER_PASSWORD ?? "";
 
 type Cookies = Awaited<ReturnType<ReturnType<Page["context"]>["cookies"]>>;

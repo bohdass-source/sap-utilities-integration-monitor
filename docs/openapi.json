@@ -279,7 +279,14 @@
       }
      },
      "422": {
-      "description": "Ungültige Form. Ein fachlicher Fehler im Ereignis ist dagegen gültig."
+      "description": "Ungültige Form. Ein fachlicher Fehler im Ereignis ist dagegen gültig.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      }
      }
     }
    }
@@ -4074,7 +4081,12 @@
     ],
     "responses": {
      "200": {
-      "description": "Successful Response"
+      "description": "Berichtsdatei",
+      "content": {
+       "text/csv": {},
+       "application/pdf": {},
+       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+      }
      },
      "4XX": {
       "content": {
@@ -4676,7 +4688,10 @@
     "operationId": "stream_api_v1_stream_get",
     "responses": {
      "200": {
-      "description": "Successful Response"
+      "description": "Hinweise auf Änderungen",
+      "content": {
+       "text/event-stream": {}
+      }
      },
      "4XX": {
       "description": "Client Error",
@@ -4858,6 +4873,9 @@
         }
        }
       }
+     },
+     "503": {
+      "description": "Datenbank nicht erreichbar oder Migration ausstehend"
      }
     }
    }
@@ -5510,7 +5528,17 @@
     "required": [
      "error"
     ],
-    "title": "ErrorOut"
+    "title": "ErrorOut",
+    "examples": [
+     {
+      "error": {
+       "code": "VERSION_CONFLICT",
+       "details": {},
+       "message_de": "Die Störung wurde zwischenzeitlich geändert.",
+       "trace_id": "0f8b7c1e5a2d4f60"
+      }
+     }
+    ]
    },
    "EventIn": {
     "properties": {
@@ -5808,7 +5836,24 @@
      "occurred_at",
      "technical_status"
     ],
-    "title": "EventIn"
+    "title": "EventIn",
+    "examples": [
+     {
+      "event_id": "EVT-1001",
+      "http_status": 200,
+      "message_id": "MSG-1001",
+      "occurred_at": "2026-01-15T10:05:00+01:00",
+      "operation_id": "OP-1001",
+      "process_id": "PROC-DEMO-1001",
+      "process_type": "Lieferantenwechsel",
+      "receiver_role": "NB",
+      "schema_version": 1,
+      "sender_role": "LF",
+      "source_id": "partner-01",
+      "step": "LIEFERBEGINN_SUBMIT",
+      "technical_status": "COMPLETED"
+     }
+    ]
    },
    "ExplainIn": {
     "properties": {
@@ -8097,6 +8142,13 @@
       "type": "array",
       "title": "Incidents"
      },
+     "source_incidents": {
+      "items": {
+       "$ref": "#/components/schemas/IncidentItem"
+      },
+      "type": "array",
+      "title": "Source Incidents"
+     },
      "demo_release": {
       "anyOf": [
        {
@@ -8119,7 +8171,8 @@
      "completed_at",
      "steps",
      "deadlines",
-     "incidents"
+     "incidents",
+     "source_incidents"
     ],
     "title": "ProcessDetail"
    },

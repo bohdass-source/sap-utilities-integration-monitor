@@ -34,6 +34,7 @@ from app.persistence.models import (
     User,
     Workspace,
 )
+from app.reports.labels import INCIDENT_STATUS
 from app.services import audit
 from app.services.audit import SYSTEM, Actor
 
@@ -492,7 +493,13 @@ async def transition(
     current = IncidentStatus(incident.status)
     allowed = TRANSITIONS.get((current, target))
     if allowed is None:
-        raise Conflict("INVALID_TRANSITION", f"Der Wechsel von {current} nach {target} ist nicht möglich.")
+        raise Conflict(
+            "INVALID_TRANSITION",
+            "Die Störung hat diesen Status bereits."
+            if current is target
+            else f"Der Wechsel von „{INCIDENT_STATUS[current]}“ nach „{INCIDENT_STATUS[target]}“ "
+            "ist nicht möglich.",
+        )
     if role not in allowed:
         raise Forbidden()
     reason = (reason or "").strip() or None

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { FilterBar, filterQuery } from "@/components/filters";
+import { FilterBar } from "@/components/filters";
 import { Status } from "@/components/status";
 import { Table } from "@/components/table";
 import { Card, Empty, Loaded, PageHeader, TextLink } from "@/components/ui";
@@ -10,7 +10,9 @@ import { incidentColumns } from "@/features/columns";
 import { useRememberList } from "@/features/list-page";
 import { MessageChart } from "@/features/message-chart";
 import { apiUrl, type Schemas, useApi } from "@/lib/api";
+import { filterLink, filterQuery } from "@/lib/filter-query";
 import { countOf, formatDateTime, formatDuration, formatNumber, formatPercent } from "@/lib/format";
+import { useSession } from "@/lib/session";
 import { useUrlState } from "@/lib/url-state";
 
 type Data = Schemas["OverviewOut"];
@@ -18,11 +20,12 @@ type Data = Schemas["OverviewOut"];
 export function Overview() {
   useRememberList("/stoerungen");
   const { values } = useUrlState();
-  const filter = filterQuery(values);
+  const { me } = useSession();
+  const filter = filterQuery(values, me.now);
   const result = useApi<Data>("/overview", filter);
   /** The same filter goes along, so the list shows exactly the counted rows. */
   const to = (path: string, extra: Record<string, string>) =>
-    apiUrl("", { ...filter, ...extra }).replace("/api/v1", path);
+    apiUrl("", { ...filterLink(values), ...extra }).replace("/api/v1", path);
 
   return (
     <>

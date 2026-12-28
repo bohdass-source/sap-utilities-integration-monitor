@@ -32,6 +32,7 @@ async def figures(feed: Feed, **filters: str) -> dict[str, Any]:
         {"team": "IT-Betrieb"},
         {"team": "Marktkommunikation"},
         {"code": "COLLECT_UNAUTHORIZED"},
+        {"code": "MISSING_MALO_ID"},
         {"priority": "KRITISCH"},
         {"interface": "IF-MSB-MW-02"},
         {"partner": "NB-001"},
@@ -50,6 +51,9 @@ async def test_figures_and_lists_agree(quick: str, login: Login, filters: dict[s
         assert shown["overdue_waits"] == overdue["total"], (name, filters)
         unknown = await user.ok("/processes", **filters, status="UNKNOWN")
         assert shown["processes"]["UNKNOWN"] == unknown["total"], (name, filters)
+        for status in ("failed", "completed"):
+            messages = await user.ok("/messages", **filters, status=status.upper())
+            assert shown["technical_failure"][status] == messages["total"], (name, filters, status)
         violated = await user.ok("/deadlines", **filters, status="VIOLATED")
         assert shown["violated_deadlines"] == violated["total"], (name, filters)
 

@@ -17,6 +17,11 @@ describe("Berlin time", () => {
     expect(formatFull("2026-07-15T09:04:00Z")).toBe("15.07.2026, 11:04:00 (UTC+02:00)");
   });
 
+  it("survives a damaged address", () => {
+    expect(toBerlinInput("gestern")).toBe("");
+    expect(formatDateTime("gestern")).toBe("gestern");
+  });
+
   it.each([
     ["2026-01-15T10:15", "2026-01-15T09:15:00.000Z"],
     ["2026-07-15T10:15", "2026-07-15T08:15:00.000Z"],
@@ -58,6 +63,9 @@ describe("target after signing in", () => {
     ["//example.org/x", "/"],
     ["/\\example.org", "/"],
     ["javascript:alert(1)", "/"],
+    ["/.//evil.example", "/"],
+    ["/..//evil.example/x", "/"],
+    ["/%2e//evil.example", "/"],
   ])("%s leads to %s", (value, target) => {
     expect(safeTarget(value)).toBe(target);
   });

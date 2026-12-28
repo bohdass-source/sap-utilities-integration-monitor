@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import and_, func, select, true
+from sqlalchemy import and_, exists, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import views
@@ -52,6 +52,7 @@ from app.persistence.models import (
     FetchAttempt,
     InboxEvent,
     Incident,
+    IncidentAffected,
     Interface,
     Job,
     Message,
@@ -239,6 +240,14 @@ async def get_process(process_id: str, session: DbSession, principal: CurrentPri
         .where(Incident.process_id == process.id)
         .order_by(Incident.opened_at.desc(), Incident.episode_no.desc())
     )
+    outages = await session.execute(
+        queries.incidents(Filters(status=queries.ACTIVE), scope, *views.INCIDENT_COLUMNS).where(
+            Incident.recovered_at.is_(None),
+            exists().where(
+                IncidentAffected.incident_id == Incident.id, IncidentAffected.process_id == process.id
+            ),
+        )
+    )
     return ProcessDetail(
         process=views.process_item(row),
         last_http_status=process.last_http_status,
@@ -261,6 +270,7 @@ async def get_process(process_id: str, session: DbSession, principal: CurrentPri
         ],
         deadlines=[views.deadline_item(d, now) for d in deadlines],
         incidents=[views.incident_item(i) for i in incidents],
+        source_incidents=[views.incident_item(i) for i in outages],
         demo_release=(
             await next_release(workspace, process.process_key) if principal.role is Role.ADMIN else None
         ),

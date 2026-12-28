@@ -2,39 +2,16 @@
 
 import { FlaskIcon } from "@phosphor-icons/react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { useSWRConfig } from "swr";
 
 import { Button, Card, Dialog, ErrorNotice, Field, Notice } from "@/components/ui";
-import { ApiError, type Schemas, send, useApi } from "@/lib/api";
-import { resolutionKinds } from "@/lib/labels";
+import { ApiError, type Schemas, useApi } from "@/lib/api";
+import { type Command, useCommand } from "@/lib/command";
+import { resolutionKinds, roles } from "@/lib/labels";
 import { useSession } from "@/lib/session";
 
 type Detail = Schemas["IncidentDetail"];
 type Target = Schemas["IncidentStatus"];
 type Open = "assign" | "comment" | "confirm" | Target | null;
-
-/** Runs a command, reloads everything on screen, and keeps the reason when the server refuses. */
-export function useCommand() {
-  const { mutate } = useSWRConfig();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>();
-  async function run(command: () => Promise<unknown>): Promise<boolean> {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await command();
-      return true;
-    } catch (reason) {
-      setError(reason);
-      return false;
-    } finally {
-      // Also after a refusal: a version conflict means that the screen is out of date.
-      await mutate((key) => typeof key === "string").catch(() => undefined);
-      setBusy(false);
-    }
-  }
-  return { busy, error, run, reset: () => setError(undefined) };
-}
 
 const NEXT: Partial<Record<Target, { target: Target; text: string }>> = {
   OPEN: { target: "ACKNOWLEDGED", text: "Störung annehmen" },
@@ -45,20 +22,34 @@ const NEXT: Partial<Record<Target, { target: Target; text: string }>> = {
 
 export function IncidentActions({ detail }: { detail: Detail }) {
   const { incident } = detail;
-  const [open, setOpen] = useState<Open>(null);
+  const [open, setOpenState] = useState<Open>(null);
+  // The state that the person saw when the dialog opened. A decision applies to this version only.
+  const [seen, setSeen] = useState(detail);
+  const setOpen = (next: Open) => {
+    setSeen(detail);
+    setOpenState(next);
+  };
   const command = useCommand();
   const next = NEXT[incident.status as Target];
   const allowed = next && detail.allowed_transitions.includes(next.target);
+  const [renew, setRenew] = useState(false);
+  // After a refusal the screen is current again; the next attempt is then a decision on the new state.
+  if (renew && !command.busy) {
+    setRenew(false);
+    setSeen(detail);
+  }
   const direct = next?.target === "ACKNOWLEDGED" || next?.target === "IN_PROGRESS";
   const close = () => {
     setOpen(null);
     command.reset();
   };
   const submit = async (path: string, body: object) => {
-    const done = await command.run(() =>
-      send("POST", `/incidents/${incident.incident_key}/${path}`, { ...body, expected_version: incident.version }),
-    );
-    if (done) close();
+    const outcome = await command.run("POST", `/incidents/${incident.incident_key}/${path}`, {
+      ...body,
+      expected_version: (open === null ? detail : seen).incident.version,
+    });
+    if (outcome === "done") close();
+    if (outcome === "refused") setRenew(true);
   };
 
   return (
@@ -96,7 +87,14 @@ export function IncidentActions({ detail }: { detail: Detail }) {
         )}
       </div>
 
-      <AssignDialog detail={detail} open={open === "assign"} close={close} submit={submit} command={command} />
+      <AssignDialog
+        key={seen.incident.version}
+        detail={seen}
+        open={open === "assign"}
+        close={close}
+        submit={submit}
+        command={command}
+      />
       <TextDialog
         title="Kommentar hinzufügen"
         label="Kommentar"
@@ -137,7 +135,7 @@ export function IncidentActions({ detail }: { detail: Detail }) {
           !incident.recovered_at && (
             <Notice tone="warning">
               Die Wiederherstellung ist noch nicht belegt. Geschlossen werden kann die Störung erst mit der
-              fachlichen Bestätigung oder als dokumentierte Ausnahme.
+              Bestätigung des Marktpartners oder als dokumentierte Ausnahme.
             </Notice>
           )
         }
@@ -168,13 +166,16 @@ function guidance(detail: Detail): string {
   const proof = detail.recovery_event_id ? ` (${detail.recovery_event_id})` : "";
   switch (incident.status) {
     case "OPEN":
-      return "Niemand bearbeitet diese Störung. Nehmen Sie sie an oder weisen Sie sie zu.";
+      if (!detail.can_assign) return `Die Störung ist noch nicht angenommen. Zuständig ist ${incident.owner_team}.`;
+      return incident.assignee
+        ? `Die Störung ist ${incident.assignee} zugewiesen, aber noch nicht angenommen.`
+        : "Niemand bearbeitet diese Störung. Nehmen Sie sie an oder weisen Sie sie zu.";
     case "ACKNOWLEDGED":
       return "Die Störung ist angenommen. Beginnen Sie mit den Prüfschritten.";
     case "IN_PROGRESS":
       if (incident.recovered_at) return `Die Wiederherstellung ist belegt${proof}. Dokumentieren Sie die Lösung.`;
       if (detail.correction_event_id) {
-        return `Der korrigierte Eingang ist da (${detail.correction_event_id}). Die fachliche Bestätigung fehlt noch.`;
+        return `Der korrigierte Eingang ist da (${detail.correction_event_id}). Die Bestätigung des Marktpartners fehlt noch.`;
       }
       return "Arbeiten Sie die Maßnahmen ab. Die Wiederherstellung ist noch nicht belegt.";
     case "RESOLVED":
@@ -188,8 +189,6 @@ function guidance(detail: Detail): string {
       return "Die Störung ist geschlossen. Ein neuer Fehler eröffnet eine neue Episode.";
   }
 }
-
-type Command = ReturnType<typeof useCommand>;
 
 function AssignDialog({
   detail,
@@ -206,7 +205,11 @@ function AssignDialog({
 }) {
   const { data: meta } = useApi<Schemas["MetaOut"]>(open ? "/meta" : null);
   const { me } = useSession();
-  const current = detail.assignees.find((person) => person.name === detail.incident.assignee);
+  const { assignee, assignee_id: assigned } = detail.incident;
+  const gone = assigned && !detail.assignees.some((person) => person.id === assigned);
+  const [team, setTeam] = useState(detail.incident.owner_team);
+  // People of a business team see only the incidents of their team, so nobody else can hand them one.
+  const people = detail.assignees.filter((person) => person.role !== "FACHBEREICH" || person.team === team);
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -217,7 +220,7 @@ function AssignDialog({
       <form onSubmit={onSubmit} className="space-y-3">
         <Field label="Team">
           {(props) => (
-            <select {...props} name="team" defaultValue={detail.incident.owner_team}>
+            <select {...props} name="team" value={team} onChange={(event) => setTeam(event.target.value)}>
               {(meta?.teams ?? [detail.incident.owner_team]).map((team) => (
                 <option key={team}>{team}</option>
               ))}
@@ -226,11 +229,13 @@ function AssignDialog({
         </Field>
         <Field label="Person">
           {(props) => (
-            <select {...props} name="assignee" defaultValue={current?.id ?? me.user_id}>
-              <option value="">Nur dem Team zuweisen</option>
-              {detail.assignees.map((person) => (
+            <select {...props} name="assignee" defaultValue={gone ? "" : (assigned ?? me.user_id)}>
+              <option value="">
+                {gone ? `Nur dem Team zuweisen (${assignee} ist nicht mehr verfügbar)` : "Nur dem Team zuweisen"}
+              </option>
+              {people.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {person.name}
+                  {person.name}, {person.team ?? roles[person.role]}
                 </option>
               ))}
             </select>
@@ -338,7 +343,9 @@ export function DemoRelease({ release }: { release: Schemas["ReleaseOut"] }) {
       {command.error !== undefined && <ErrorNotice error={command.error} />}
       <Button
         busy={command.busy}
-        onClick={() => void command.run(() => send("POST", `/demo/scenarios/${release.scenario}/advance`))}
+        onClick={() =>
+          void command.run("POST", `/demo/scenarios/${release.scenario}/advance`, { expected_step: release.step })
+        }
       >
         {release.label_de}
       </Button>

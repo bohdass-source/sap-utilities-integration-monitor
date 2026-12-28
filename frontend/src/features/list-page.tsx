@@ -3,10 +3,12 @@
 import { usePathname } from "next/navigation";
 import { type ComponentProps, type ReactNode, useEffect } from "react";
 
-import { FilterBar, listQuery } from "@/components/filters";
+import { FilterBar } from "@/components/filters";
 import { type Column, Pager, Table } from "@/components/table";
 import { Card, Loaded } from "@/components/ui";
 import { type Query, useApi } from "@/lib/api";
+import { listQuery } from "@/lib/filter-query";
+import { useSession } from "@/lib/session";
 import { useUrlState } from "@/lib/url-state";
 
 interface PageOf<T> {
@@ -47,7 +49,8 @@ export function List<T extends { id: string | number }>({
   empty?: ReactNode;
 }) {
   const { values } = useUrlState();
-  const result = useApi<PageOf<T>>(path, { ...listQuery(values), ...extraQuery });
+  const { me } = useSession();
+  const result = useApi<PageOf<T>>(path, { ...listQuery(values, me.now), ...extraQuery });
   return (
     <>
       {fields && <FilterBar fields={fields} searchHint={searchHint} />}

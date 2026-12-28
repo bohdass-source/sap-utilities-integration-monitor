@@ -172,7 +172,7 @@ def _join_process(statement: Rows) -> Rows:
 
 
 def _with_incident(f: Filters, scope: Scope) -> list[ColumnElement[bool]]:
-    """Processes have no code or priority of their own. The filter means the incidents behind them."""
+    """Processes and messages have no code or priority. The filter means the incidents behind them."""
     if not (f.priority or f.code):
         return []
     wanted = f.model_copy(update={"status": None, "q": None})
@@ -247,6 +247,7 @@ def messages(f: Filters, scope: Scope, *columns: Any) -> Rows:
     where: list[ColumnElement[bool]] = [
         Message.workspace_id == scope.workspace_id,
         *_between(Message.first_observed_at, f),
+        *_with_incident(f, scope),
     ]
     if scope.team is not None:
         where += [Message.process_id.is_not(None), scope.processes(Message.process_id)]
@@ -266,8 +267,6 @@ def messages(f: Filters, scope: Scope, *columns: Any) -> Rows:
         where.append(Message.receiver_role == f.receiver)
     if f.status:
         where.append(Message.technical_status == f.status)
-    if f.code:
-        where.append(Message.error_code == f.code)
     if f.q:
         query = f.q.upper()
         by_event = exists().where(

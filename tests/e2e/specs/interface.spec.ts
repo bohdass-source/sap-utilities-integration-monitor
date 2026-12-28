@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
-import { api, password, read, signIn } from "../helpers";
+import { api, password, read, signIn, work } from "../helpers";
 
 test("sign-in form leads back to the requested page @smoke", async ({ page }) => {
   await page.goto("/fristen?status=OVERDUE");
@@ -107,17 +107,53 @@ test("filters that change in quick succession are all kept", async ({ page }) =>
   await expect(page).toHaveURL(/code=MISSING_MALO_ID/);
 });
 
-test("the main case works with the keyboard", async ({ page }) => {
-  await signIn(page, "support", read());
+test("the main case works with the keyboard alone", async ({ page }) => {
+  await signIn(page, "admin", work());
   await page.goto("/prozesse/PROC-2026-00482");
   await expect(page.getByTestId("process-id")).toBeVisible();
-  await page.getByRole("tab", { name: "Verlauf" }).focus();
+  /** Moves on with Tab only, so a control that the keyboard cannot reach makes the test fail. */
+  const reach = async (target: Locator) => {
+    await expect(target).toBeEnabled();
+    for (let step = 0; step < 90; step++) {
+      if (await target.evaluate((node) => node === document.activeElement)) return;
+      await page.keyboard.press("Tab");
+    }
+    throw new Error("The control was not reached with 90 steps");
+  };
+  const press = async (name: string | RegExp) => {
+    await reach(page.getByRole("button", { name }));
+    await page.keyboard.press("Enter");
+  };
+  const layer = page.getByTestId("layer-incident");
+
+  await reach(page.getByRole("tab", { name: "Verlauf" }));
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Nachweise" })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "Zuweisen" }).focus();
-  await page.keyboard.press("Enter");
+
+  await press("Zuweisen");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(page.getByRole("button", { name: "Zuweisen" })).toBeFocused();
+
+  await press("Störung annehmen");
+  await expect(layer).toContainText("Angenommen");
+  await press("Bearbeitung beginnen");
+  await expect(layer).toContainText("In Bearbeitung");
+  await press(/korrigierte/i);
+  await expect(page.getByTestId("layer-business")).toContainText("Wartet auf Antwort");
+  await press(/bestätigung simulieren/i);
+  await expect(page.getByTestId("layer-business")).toContainText("Abgeschlossen");
+
+  for (const [open, save, text, status] of [
+    ["Lösung dokumentieren", "Als gelöst markieren", "Zuordnung ergänzt und geprüft.", "Gelöst"],
+    ["Prüfen und schließen", "Störung schließen", "Die Bestätigung liegt vor.", "Geschlossen"],
+  ] as const) {
+    await press(open);
+    await reach(page.getByRole("dialog").getByRole("textbox"));
+    await page.keyboard.type(text);
+    await press(save);
+    await expect(layer).toContainText(status);
+  }
+
 });

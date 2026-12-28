@@ -47,7 +47,7 @@ export function LoginForm() {
         </Button>
         {options?.demo && (
           <p className="text-xs text-muted">
-            Demozugänge: admin, beratung, support, fachbereich, audit. Das Kennwort steht in der Datei .env unter
+            Simulation mit fiktiven Unternehmen und Daten. Demozugänge: admin, beratung, support, fachbereich, audit. Das Kennwort steht in der Datei .env unter
             DEMO_USER_PASSWORD.
           </p>
         )}

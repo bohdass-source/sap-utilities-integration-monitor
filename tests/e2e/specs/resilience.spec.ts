@@ -1,0 +1,209 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { api, command, read, signIn, story, work } from "../helpers";
+
+interface Item {
+  incident_key: string;
+  process_id: string | null;
+  owner_team: string;
+  status: string;
+  version: number;
+}
+interface Detail {
+  incident: Item;
+  events: { kind: string; comment: string | null }[];
+}
+
+/** Another case for each test, so that they do not depend on each other. */
+async function anyCase(page: Page, position: number): Promise<Item> {
+  const { items } = await api<{ items: Item[] }>(page, "/incidents?status=OPEN&page_size=100");
+  const found = items.filter((item) => item.process_id && item.process_id !== "PROC-2026-00482")[position];
+  if (!found) throw new Error("The demo data has too few open incidents");
+  return found;
+}
+
+const live = (page: Page) => expect(page.getByText("Live verbunden")).toBeVisible();
+
+test("a workspace switch in another tab closes the open dialog", async ({ page, context }) => {
+  await signIn(page, "support", read());
+  const incident = await anyCase(page, 0);
+  await page.goto(`/stoerungen/${incident.incident_key}`);
+  await page.getByRole("button", { name: "Kommentieren" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("Gehört in den ersten Arbeitsbereich");
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.getByLabel("Arbeitsbereich").selectOption(work());
+  await expect(other.getByLabel("Arbeitsbereich")).toHaveValue(work());
+  await other.close();
+
+  await page.bringToFront();
+  await expect(page.getByRole("dialog")).toBeHidden({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByLabel("Arbeitsbereich")).toHaveValue(work());
+  // The cookie now belongs to the other workspace, so later tests have to sign in again.
+  await page.getByLabel("Arbeitsbereich").selectOption(read());
+  await expect(page.getByLabel("Arbeitsbereich")).toHaveValue(read());
+});
+
+test("a case disappears as soon as the server refuses it", async ({ page }) => {
+  await signIn(page, "support", work());
+  const incident = await anyCase(page, 0);
+  await page.goto(`/stoerungen/${incident.incident_key}`);
+  await expect(page.getByTestId("process-id")).toBeVisible();
+  await page.route(/\/api\/v1\/(incidents|processes)\//, (route) =>
+    route.fulfill({
+      status: 404,
+      json: { error: { code: "NOT_FOUND", message_de: "Störung wurde nicht gefunden.", trace_id: "", details: {} } },
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(page.getByTestId("process-id")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Zuweisen" })).toHaveCount(0);
+});
+
+test("a failed request is not reported as 'no incident'", async ({ page }) => {
+  await signIn(page, "support", read());
+  await page.route("**/api/v1/incidents/*", (route) => route.fulfill({ status: 502, body: "" }));
+  await page.goto("/prozesse/PROC-2026-00482");
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(page.getByTestId("layer-incident")).toContainText("INC-");
+  await expect(page.getByTestId("layer-incident")).not.toContainText("ohne Störung");
+});
+
+test("an unreadable source leaves the state of a process unknown", async ({ page }) => {
+  await signIn(page, "support", read());
+  await page.goto("/prozesse/PROC-2026-00106");
+  const layer = page.getByTestId("layer-incident");
+  await expect(layer).toContainText("Quelle gestört");
+  await expect(layer).not.toContainText("ohne Störung");
+  await page.getByRole("tab", { name: "Fristen" }).click();
+  await expect(page.getByText("Nicht verletzt")).toHaveCount(0);
+  await page.goto("/fristen?status=OBSERVATION_GAP");
+  await expect(page.getByRole("row").nth(1)).toContainText("Unbekannt");
+  await expect(page.getByRole("row").nth(1)).not.toContainText("Fehlt");
+});
+
+test("an open dialog does not overwrite the decision of a colleague", async ({ page, browser }) => {
+  await signIn(page, "support", work());
+  const incident = await anyCase(page, 1);
+  await page.goto(`/stoerungen/${incident.incident_key}`);
+  await live(page);
+  await page.getByRole("button", { name: "Zuweisen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+
+  const other = await (await browser.newContext()).newPage();
+  const csrf = await signIn(other, "beratung", work());
+  const assigned = await command(other, csrf, `/incidents/${incident.incident_key}/assign`, {
+    team: "Integrationsteam",
+    expected_version: incident.version,
+  });
+  expect(assigned.status()).toBe(200);
+  await expect(page.getByTestId("layer-incident")).toContainText("Integrationsteam");
+
+  await dialog.getByRole("button", { name: "Zuweisung speichern" }).click();
+  await expect(dialog).toContainText("Die Ansicht ist jetzt aktuell");
+  await expect(dialog.getByLabel("Team")).toHaveValue("Integrationsteam");
+  const after = await api<Detail>(other, `/incidents/${incident.incident_key}`);
+  expect(after.incident.owner_team).toBe("Integrationsteam");
+  await other.context().close();
+});
+
+test("a command whose answer was lost takes effect only once", async ({ page }) => {
+  await signIn(page, "support", work());
+  const incident = await anyCase(page, 2);
+  await page.goto(`/stoerungen/${incident.incident_key}`);
+  let lost = 0;
+  await page.route("**/comments", async (route) => {
+    if (lost++ > 0) return route.continue();
+    await route.fetch(); // the server executes the command, but the answer never arrives
+    await route.fulfill({ status: 502, body: "" });
+  });
+  await page.getByRole("button", { name: "Kommentieren" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Genau einmal gespeichert");
+  await dialog.getByRole("button", { name: "Kommentar speichern" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Kommentar speichern" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Kommentar speichern" }).click();
+  await expect(dialog).toBeHidden();
+  expect(lost).toBe(2);
+  const { events } = await api<Detail>(page, `/incidents/${incident.incident_key}`);
+  expect(events.filter((event) => event.comment === "Genau einmal gespeichert")).toHaveLength(1);
+});
+
+test("a hidden tab gives its connection back and catches up later", async ({ page }) => {
+  await signIn(page, "support", read());
+  await page.goto("/stoerungen");
+  await live(page);
+  const show = (hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => value });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await show(true);
+  await expect(page.getByText("Live verbunden")).toHaveCount(0);
+  const reloaded = page.waitForResponse((response) => response.url().includes("/api/v1/incidents"));
+  await show(false);
+  await reloaded;
+  await live(page);
+});
+
+test("filters show exactly what is applied", async ({ page }) => {
+  await signIn(page, "support", read());
+  await page.goto("/stoerungen");
+  await page.getByLabel("Zeitraum").selectOption("custom");
+  await page.getByLabel("Von (einschließlich)").fill("2026-01-15T09:00");
+  await expect(page).toHaveURL(/from=/);
+  await page.getByRole("button", { name: "Filter zurücksetzen" }).click();
+  await expect(page).not.toHaveURL(/from=/);
+  await expect(page.getByLabel("Zeitraum")).toHaveValue("");
+  await expect(page.getByLabel("Von (einschließlich)")).toHaveCount(0);
+
+  // A filter from another view has no field here, but it is visible and can be removed.
+  await page.goto("/nachrichten?team=Marktkommunikation&status=FAILED");
+  const total = page.getByTestId("total");
+  const limited = await total.textContent();
+  await page.getByRole("button", { name: "Filter entfernen: Team: Marktkommunikation" }).click();
+  await expect(page).not.toHaveURL(/team=/);
+  await expect(total).not.toHaveText(limited ?? "");
+
+  await page.goto("/stoerungen?from=gestern");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Störungsmanagement");
+  await expect(page.getByRole("alert").first()).toBeVisible();
+
+  await page.goto("/stoerungen?page=99");
+  await expect(page).toHaveURL(/page=1\b|stoerungen$/);
+  await expect(page.getByRole("row").nth(1)).toBeVisible();
+});
+
+test("the way back from a message keeps its filters", async ({ page }) => {
+  await signIn(page, "support", read());
+  await page.goto("/nachrichten?status=FAILED");
+  await page.getByRole("row").nth(1).getByRole("link").first().click();
+  await page.getByRole("link", { name: "Zurück zum Nachrichtenmonitor" }).click();
+  await expect(page).toHaveURL(/nachrichten\?status=FAILED/);
+});
+
+test("a failed sign-out is reported", async ({ page }) => {
+  await signIn(page, "beratung", story());
+  await page.goto("/");
+  await page.route("**/auth/logout", (route) => route.fulfill({ status: 502, body: "" }));
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await expect(page.getByRole("alert").first()).toBeVisible();
+  await expect(page).not.toHaveURL(/anmelden/);
+});
+
+test("the open phone menu keeps the keyboard focus inside", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "support", read());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Menü öffnen" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Menü schließen" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("navigation").getByRole("link").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Menü öffnen" })).toBeFocused();
+});

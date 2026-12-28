@@ -79,7 +79,7 @@ test("corrected input alone does not complete the case", async ({ page }) => {
   await expect(page.getByTestId("layer-technical")).toContainText("HTTP 200");
   await expect(page.getByTestId("layer-technical")).not.toContainText("422");
   await expect(page.getByTestId("layer-business")).toContainText("Wartet auf Antwort");
-  await expect(page.getByTestId("next-step")).toContainText("Die fachliche Bestätigung fehlt noch.");
+  await expect(page.getByTestId("next-step")).toContainText("Die Bestätigung des Marktpartners fehlt noch.");
   await expect(page.getByTestId("layer-incident")).toContainText("In Bearbeitung");
 });
 
@@ -155,7 +155,7 @@ test("auditor reads everything and changes nothing @smoke", async ({ page }) => 
     command(page, csrf, `${path}/transition`, { target: "ACKNOWLEDGED", ...version }),
     command(page, csrf, `${path}/comments`, { text: "Versuch", ...version }),
     command(page, csrf, "/reports", { format: "csv", filters: {} }),
-    command(page, csrf, "/demo/scenarios/MAIN/advance"),
+    command(page, csrf, "/demo/scenarios/MAIN/advance", { expected_step: 1 }),
   ];
   for (const response of await Promise.all(attempts)) expect(response.status()).toBe(403);
   const after = await api<Detail>(page, path);

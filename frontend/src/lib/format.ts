@@ -32,8 +32,11 @@ const percent = new Intl.NumberFormat("de-DE", {
 export const NO_DATA = "Keine Daten";
 export const UNKNOWN = "Unbekannt";
 
+const isInstant = (value: string): boolean => !Number.isNaN(Date.parse(value));
+
+/** The value can come from the address, so it is not necessarily a date. */
 export const formatDateTime = (value: string | null | undefined): string =>
-  value ? dateTime.format(new Date(value)) : NO_DATA;
+  value ? (isInstant(value) ? dateTime.format(new Date(value)) : value) : NO_DATA;
 
 /** With seconds and offset, for details: "15.01.2026, 10:04:00 (UTC+01:00)". */
 export function formatFull(value: string | null | undefined): string {
@@ -68,6 +71,7 @@ export function formatDuration(seconds: number | null | undefined): string {
 
 /** "2026-01-15T10:15" in Berlin wall-clock time, the format of a datetime-local field. */
 export function toBerlinInput(value: string): string {
+  if (!isInstant(value)) return "";
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", {
       timeZone: ZONE,

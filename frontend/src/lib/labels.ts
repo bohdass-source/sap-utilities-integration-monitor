@@ -162,6 +162,7 @@ export const incidentEvents: Record<string, string> = {
   RECOVERY_LOST: "Wiederherstellung widerlegt",
   FINDING_REVISED: "Feststellung überprüft",
   ESCALATED: "Eskaliert",
+  OPERATION_ASSIGNED: "Schritt zugeordnet",
 };
 
 export const resolutionKinds: Record<string, string> = {
@@ -179,13 +180,20 @@ export const auditActions: Record<string, string> = {
   "incident.finding_revised": "Feststellung überprüft",
   "incident.opened": "Störung eröffnet",
   "incident.transitioned": "Störungsstatus geändert",
+  "explanation.fallback": "Modellantwort ersetzt",
+  "observation.link_withdrawn": "Zuordnung zurückgenommen",
   "observation.linked": "Meldung zugeordnet",
   "policy.created": "Fristenregel angelegt",
   "report.created": "Bericht erstellt",
   "session.opened": "Angemeldet",
   "source.created": "Quelle angelegt",
+  "source.rejected_acknowledged": "Nicht lesbare Einträge geprüft",
   "source.reread_requested": "Erneut geprüft",
   "source.token_rotated": "Dienstschlüssel erneuert",
   "user.changed": "Benutzer geändert",
   "user.created": "Benutzer angelegt",
 };
+
+/** What is known about an answer that has not been observed. */
+export const openAnswer = (state: string): string =>
+  ({ BREACHED: "Fehlt", RUNNING: "Steht aus", WARNING: "Steht aus", CANCELLED: "Entfallen" })[state] ?? "Unbekannt";

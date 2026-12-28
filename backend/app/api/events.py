@@ -22,7 +22,10 @@ router = APIRouter(tags=["Ereigniseingang"])
     responses={
         200: {"model": IngestOut, "description": "Wiederholte Zustellung mit gleichem Inhalt"},
         409: {"model": ErrorOut, "description": "Gleiche Ereignis-ID mit anderem Inhalt, Quarantäne"},
-        422: {"description": "Ungültige Form. Ein fachlicher Fehler im Ereignis ist dagegen gültig."},
+        422: {
+            "model": ErrorOut,
+            "description": "Ungültige Form. Ein fachlicher Fehler im Ereignis ist dagegen gültig.",
+        },
     },
 )
 async def receive_event(

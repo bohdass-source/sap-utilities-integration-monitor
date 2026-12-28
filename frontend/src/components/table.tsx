@@ -1,7 +1,7 @@
 "use client";
 
 import { CaretDownIcon, CaretUpDownIcon, CaretUpIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { Button, Empty } from "@/components/ui";
 import { formatNumber } from "@/lib/format";
@@ -97,6 +97,10 @@ export function Table<T>({
 export function Pager({ page, pageSize, total }: { page: number; pageSize: number; total: number }) {
   const { set } = useUrlState();
   const last = Math.max(1, Math.ceil(total / pageSize));
+  // The list became shorter than the page in the address.
+  useEffect(() => {
+    if (page > last) set({ page: last });
+  }, [page, last, set]);
   if (total === 0) return null;
   const from = (page - 1) * pageSize + 1;
   return (

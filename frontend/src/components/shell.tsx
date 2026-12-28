@@ -21,12 +21,11 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { useSWRConfig } from "swr";
 
-import { Button } from "@/components/ui";
-import { type Schemas, send } from "@/lib/api";
+import { Button, ErrorNotice } from "@/components/ui";
+import { ApiError, type Schemas, send } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { roles } from "@/lib/labels";
 import { useSession } from "@/lib/session";
@@ -54,16 +53,26 @@ export function Shell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
   const toggle = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
+    closer.current?.focus();
+    const button = toggle.current;
     const close = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setMenuOpen(false);
-      toggle.current?.focus();
+      if (event.key === "Escape") setMenuOpen(false);
     };
+    // The wide layout shows the menu permanently; the content must then not stay out of reach.
+    const wide = window.matchMedia("(min-width: 64rem)");
+    const widened = () => setMenuOpen(false);
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    wide.addEventListener("change", widened);
+    return () => {
+      window.removeEventListener("keydown", close);
+      wide.removeEventListener("change", widened);
+      // Only now is the content behind the menu reachable again.
+      button?.focus();
+    };
   }, [menuOpen]);
 
   return (
@@ -85,6 +94,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="block text-xs font-normal text-muted">Marktprozesse Strom</span>
           </Link>
           <button
+            ref={closer}
             type="button"
             aria-label="Menü schließen"
             onClick={() => setMenuOpen(false)}
@@ -125,7 +135,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </p>
       </aside>
 
-      <div className="min-w-0">
+      <div className="min-w-0" inert={menuOpen}>
         <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-surface px-4 py-2">
           <button
             ref={toggle}
@@ -178,36 +188,45 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function WorkspaceSwitch() {
   const { me } = useSession();
-  const { mutate } = useSWRConfig();
-  const router = useRouter();
+  const [error, setError] = useState<unknown>();
   if (me.workspaces.length < 2) {
     return <span className="text-xs text-muted max-md:hidden">{me.workspace.name}</span>;
   }
   return (
-    <select
-      aria-label="Arbeitsbereich"
-      value={me.workspace.key}
-      onChange={async (event) => {
-        await send("POST", "/auth/workspace", { workspace: event.target.value });
-        // Nothing of the previous workspace may stay in the cache.
-        await mutate(() => true, undefined, { revalidate: true });
-        router.push("/");
-      }}
-      className="max-w-44 rounded-md border border-field bg-surface px-2 py-1 text-xs"
-    >
-      {me.workspaces.map((workspace) => (
-        <option key={workspace.key} value={workspace.key}>
-          {workspace.name}
-        </option>
-      ))}
-    </select>
+    <>
+      {error !== undefined && <ErrorNotice error={error} />}
+      <select
+        aria-label="Arbeitsbereich"
+        value={me.workspace.key}
+        onChange={async (event) => {
+          setError(undefined);
+          try {
+            await send("POST", "/auth/workspace", { workspace: event.target.value });
+            // A full load: nothing of the previous workspace may stay in the cache.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.assign("/");
+          } catch (reason) {
+            setError(reason);
+          }
+        }}
+        className="max-w-44 rounded-md border border-field bg-surface px-2 py-1 text-xs"
+      >
+        {me.workspaces.map((workspace) => (
+          <option key={workspace.key} value={workspace.key}>
+            {workspace.name}
+          </option>
+        ))}
+      </select>
+    </>
   );
 }
 
 function Account() {
   const { me } = useSession();
+  const [error, setError] = useState<unknown>();
   return (
     <div className="flex items-center gap-2">
+      {error !== undefined && <ErrorNotice error={error} />}
       <span className="text-right text-xs max-md:hidden">
         <span className="block font-medium">{me.display_name}</span>
         <span className="text-muted" data-testid="role">
@@ -218,7 +237,12 @@ function Account() {
       <Button
         size="small"
         onClick={async () => {
-          await send("POST", "/auth/logout");
+          setError(undefined);
+          try {
+            await send("POST", "/auth/logout");
+          } catch (reason) {
+            if (!(reason instanceof ApiError && reason.status === 401)) return setError(reason);
+          }
           // A full load also discards everything that was cached for this person.
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           window.location.assign("/anmelden");

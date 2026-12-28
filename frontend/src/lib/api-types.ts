@@ -1048,11 +1048,38 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** ErrorOut */
+        /**
+         * ErrorOut
+         * @example {
+         *       "error": {
+         *         "code": "VERSION_CONFLICT",
+         *         "details": {},
+         *         "message_de": "Die Störung wurde zwischenzeitlich geändert.",
+         *         "trace_id": "0f8b7c1e5a2d4f60"
+         *       }
+         *     }
+         */
         ErrorOut: {
             error: components["schemas"]["ErrorDetail"];
         };
-        /** EventIn */
+        /**
+         * EventIn
+         * @example {
+         *       "event_id": "EVT-1001",
+         *       "http_status": 200,
+         *       "message_id": "MSG-1001",
+         *       "occurred_at": "2026-01-15T10:05:00+01:00",
+         *       "operation_id": "OP-1001",
+         *       "process_id": "PROC-DEMO-1001",
+         *       "process_type": "Lieferantenwechsel",
+         *       "receiver_role": "NB",
+         *       "schema_version": 1,
+         *       "sender_role": "LF",
+         *       "source_id": "partner-01",
+         *       "step": "LIEFERBEGINN_SUBMIT",
+         *       "technical_status": "COMPLETED"
+         *     }
+         */
         EventIn: {
             /**
              * Schema Version
@@ -1840,6 +1867,8 @@ export interface components {
             deadlines: components["schemas"]["DeadlineItem"][];
             /** Incidents */
             incidents: components["schemas"]["IncidentItem"][];
+            /** Source Incidents */
+            source_incidents: components["schemas"]["IncidentItem"][];
             demo_release?: components["schemas"]["ReleaseOut"] | null;
         };
         /** ProcessItem */
@@ -2482,7 +2511,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
             };
             /** @description Client Error */
             "4XX": {
@@ -3612,12 +3643,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Berichtsdatei */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/csv": unknown;
+                    "application/pdf": unknown;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": unknown;
+                };
             };
             /** @description Client Error */
             "4XX": {
@@ -3854,12 +3889,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description Hinweise auf Änderungen */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/event-stream": unknown;
+                };
             };
             /** @description Client Error */
             "4XX": {
@@ -3987,6 +4024,13 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description Datenbank nicht erreichbar oder Migration ausstehend */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client Error */
             "4XX": {

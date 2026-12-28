@@ -4,8 +4,8 @@ import { type FormEvent, useState } from "react";
 
 import { Table } from "@/components/table";
 import { Badge, Button, Card, Dialog, ErrorNotice, Field, Loaded, PageHeader } from "@/components/ui";
-import { useCommand } from "@/features/incident-actions";
-import { type Schemas, send, useApi } from "@/lib/api";
+import { type Schemas, useApi } from "@/lib/api";
+import { type Command, useCommand } from "@/lib/command";
 import { formatDuration } from "@/lib/format";
 import { roles } from "@/lib/labels";
 
@@ -19,8 +19,8 @@ export function Users() {
     setOpen(null);
     command.reset();
   };
-  const run = async (action: () => Promise<unknown>) => {
-    if (await command.run(action)) close();
+  const run = async (...request: Parameters<Command["run"]>) => {
+    if ((await command.run(...request)) === "done") close();
   };
   const editing = open !== null && typeof open === "object" ? open : null;
 
@@ -28,20 +28,20 @@ export function Users() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const common = { role: form.get("role"), team: form.get("team") || null };
-    void run(() =>
-      editing
-        ? send("PATCH", `/users/${editing.id}`, {
-            ...common,
-            is_active: form.get("is_active") === "on",
-            expected_version: editing.version,
-          })
-        : send("POST", "/users", {
-            ...common,
-            username: String(form.get("username")).trim(),
-            display_name: String(form.get("display_name")).trim(),
-            password: form.get("password"),
-          }),
-    );
+    if (editing) {
+      void run("PATCH", `/users/${editing.id}`, {
+        ...common,
+        is_active: form.get("is_active") === "on",
+        expected_version: editing.version,
+      });
+    } else {
+      void run("POST", "/users", {
+        ...common,
+        username: String(form.get("username")).trim(),
+        display_name: String(form.get("display_name")).trim(),
+        password: form.get("password"),
+      });
+    }
   };
 
   return (
@@ -138,14 +138,12 @@ export function Users() {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
             const seconds = (name: string) => Number(form.get(name)) * 60;
-            void run(() =>
-              send("POST", "/policies", {
-                warn_after_seconds: seconds("warn"),
-                breach_after_seconds: seconds("breach"),
-                escalate_after_seconds: seconds("escalate"),
-                note: String(form.get("note")).trim(),
-              }),
-            );
+            void run("POST", "/policies", {
+              warn_after_seconds: seconds("warn"),
+              breach_after_seconds: seconds("breach"),
+              escalate_after_seconds: seconds("escalate"),
+              note: String(form.get("note")).trim(),
+            });
           }}
         >
           <p className="text-muted">
@@ -188,23 +186,22 @@ function RoleFields({ user }: { user: User | null }) {
           </select>
         )}
       </Field>
-      {meta && (
-        <Field label="Team" hint={role === "FACHBEREICH" ? "Bestimmt, welche Störungen sichtbar sind." : undefined}>
-          {(props) => (
-            <select {...props} name="team" defaultValue={user?.team ?? ""} required={role === "FACHBEREICH"}>
-              <option value="">Kein Team</option>
-              {meta.teams.map((team) => (
-                <option key={team}>{team}</option>
-              ))}
-            </select>
-          )}
-        </Field>
-      )}
+      <Field label="Team" hint={role === "FACHBEREICH" ? "Bestimmt, welche Störungen sichtbar sind." : undefined}>
+        {(props) => (
+          <select {...props} name="team" defaultValue={user?.team ?? ""} required={role === "FACHBEREICH"}>
+            <option value="">Kein Team</option>
+            {/* Until the list has arrived, the present team stays selectable and is not lost on saving. */}
+            {(meta?.teams ?? (user?.team ? [user.team] : [])).map((team) => (
+              <option key={team}>{team}</option>
+            ))}
+          </select>
+        )}
+      </Field>
     </>
   );
 }
 
-function DialogFooter({ command, close, button }: { command: ReturnType<typeof useCommand>; close: () => void; button: string }) {
+function DialogFooter({ command, close, button }: { command: Command; close: () => void; button: string }) {
   return (
     <>
       {command.error !== undefined && <ErrorNotice error={command.error} />}

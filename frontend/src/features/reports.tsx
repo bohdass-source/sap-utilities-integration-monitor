@@ -3,12 +3,13 @@
 import { DownloadSimpleIcon } from "@phosphor-icons/react";
 
 import { buttonClass } from "@/components/button-class";
-import { FilterBar, filterQuery } from "@/components/filters";
+import { FilterBar } from "@/components/filters";
 import { Button, Card, Empty, ErrorNotice, PageHeader } from "@/components/ui";
 import { When } from "@/features/columns";
-import { useCommand } from "@/features/incident-actions";
 import { List } from "@/features/list-page";
-import { apiUrl, type Schemas, send, useApi } from "@/lib/api";
+import { apiUrl, type Schemas, useApi } from "@/lib/api";
+import { useCommand } from "@/lib/command";
+import { filterQuery } from "@/lib/filter-query";
 import { countOf, formatDateTime, formatNumber } from "@/lib/format";
 import { incidentStatus, lookup, priority } from "@/lib/labels";
 import { useSession } from "@/lib/session";
@@ -44,11 +45,15 @@ function describe(filters: Report["filters"]): string {
 export function Reports() {
   const { me } = useSession();
   const { values } = useUrlState();
-  const filter = filterQuery(values);
+  const filter = filterQuery(values, me.now);
   const command = useCommand();
-  const preview = useApi<Schemas["IncidentPage"]>("/incidents", { ...filter, page_size: 1 });
+  const preview = useApi<Schemas["IncidentPage"]>(
+    "/incidents",
+    { ...filter, page_size: 1 },
+    { keepPreviousData: false }, // the number of another filter would be wrong
+  );
   const create = (format: "csv" | "pdf" | "xlsx") =>
-    void command.run(() => send<Report>("POST", "/reports", { format, filters: filter }));
+    void command.run("POST", "/reports", { format, filters: filter });
   return (
     <>
       <PageHeader
@@ -63,10 +68,17 @@ export function Reports() {
           />
           <Card className="mb-4" title="Bericht erstellen">
             <p className="mb-3" data-testid="report-preview">
-              {preview.data
-                ? `Der Bericht enthält ${countOf(preview.data.total, "Störung", "Störungen")}.`
-                : "Die Anzahl der Störungen wird ermittelt."}
+              {preview.error !== undefined
+                ? "Die Anzahl der Störungen ist nicht bekannt."
+                : preview.data
+                  ? `Der Bericht enthält ${countOf(preview.data.total, "Störung", "Störungen")}.`
+                  : "Die Anzahl der Störungen wird ermittelt."}
             </p>
+            {preview.error !== undefined && (
+              <div className="mb-3">
+                <ErrorNotice error={preview.error} onRetry={() => void preview.mutate()} />
+              </div>
+            )}
             {command.error !== undefined && (
               <div className="mb-3">
                 <ErrorNotice error={command.error} />
@@ -110,6 +122,7 @@ function ReportTable() {
           align: "right",
           cell: (row) => formatNumber(Number(row.summary.incidents ?? 0)),
         },
+        { header: "Sichtbereich", cell: (row) => (row.team_scope ? `Team ${row.team_scope}` : "Alle Teams") },
         { header: "Datenstand", cell: (row) => <When at={row.as_of} /> },
         { header: "Erstellt von", cell: (row) => row.created_by },
         {

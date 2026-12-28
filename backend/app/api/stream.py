@@ -26,7 +26,11 @@ REAUTHORIZE_EVERY = 10
 LOOKBACK = 200
 
 
-@router.get("/stream", response_class=StreamingResponse)
+@router.get(
+    "/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}, "description": "Hinweise auf Änderungen"}},
+)
 async def stream(request: Request) -> StreamingResponse:
     """Uses short transactions of its own, so an open stream never occupies a database connection."""
     token = request.cookies.get(get_settings().cookie_name, "")

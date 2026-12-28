@@ -42,8 +42,19 @@ function Gate({ children }: { children: ReactNode }) {
     if (signedOut) router.replace(`/anmelden?ziel=${encodeURIComponent(pathname + window.location.search)}`);
   }, [signedOut, router, pathname]);
 
-  if (me) setCsrfToken(me.csrf_token);
-  if (me && !signedOut) {
+  // Another tab may have signed in someone else or changed the workspace. Nothing on this page, neither
+  // cached data nor an open dialog, may be used under the new identity.
+  const identity = me && `${me.user_id}:${me.workspace.key}:${me.role}:${me.team}`;
+  const [first, setFirst] = useState(identity);
+  if (identity && !first) setFirst(identity);
+  const replaced = identity !== undefined && first !== undefined && identity !== first;
+  useEffect(() => {
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    if (replaced) window.location.assign("/");
+  }, [replaced]);
+
+  if (me && !replaced) setCsrfToken(me.csrf_token);
+  if (me && !signedOut && !replaced) {
     return <SessionContext.Provider value={{ me, live }}>{children}</SessionContext.Provider>;
   }
   return (
@@ -68,15 +79,14 @@ function useLiveUpdates(enabled: boolean, workspace: string): boolean {
     let pending: ReturnType<typeof setTimeout> | undefined;
     let source: EventSource | undefined;
     let reconnect: ReturnType<typeof setTimeout> | undefined;
-    let connectedBefore = false;
 
     const open = () => {
+      if (document.hidden) return;
       source = new EventSource(apiUrl("/stream"));
       source.addEventListener("ready", () => {
         setLive(true);
-        // Changes may have been missed while the connection was down.
-        if (connectedBefore) reload();
-        connectedBefore = true;
+        // Changes may have been missed since the data was read or while the connection was down.
+        reload();
       });
       source.addEventListener("change", () => {
         pending ??= setTimeout(() => {
@@ -95,8 +105,17 @@ function useLiveUpdates(enabled: boolean, workspace: string): boolean {
         if (source?.readyState === EventSource.CLOSED) reconnect = setTimeout(open, 10_000);
       };
     };
+    // A browser allows six connections per host over HTTP/1.1, so a tab in the background gives its own back.
+    const visibility = () => {
+      clearTimeout(reconnect);
+      source?.close();
+      setLive(false);
+      open();
+    };
+    document.addEventListener("visibilitychange", visibility);
     open();
     return () => {
+      document.removeEventListener("visibilitychange", visibility);
       clearTimeout(pending);
       clearTimeout(reconnect);
       source?.close();
@@ -105,7 +124,9 @@ function useLiveUpdates(enabled: boolean, workspace: string): boolean {
 
   useEffect(() => {
     if (!enabled || live) return;
-    const timer = setInterval(() => void mutate((key) => typeof key === "string"), 20_000);
+    const timer = setInterval(() => {
+      if (!document.hidden) void mutate((key) => typeof key === "string");
+    }, 20_000);
     return () => clearInterval(timer);
   }, [enabled, live, mutate]);
 

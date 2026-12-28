@@ -1,16 +1,16 @@
 "use client";
 
 import { ArrowLeftIcon } from "@phosphor-icons/react";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 
 import { Direction, Status } from "@/components/status";
-import { Card, Empty, Facts, Loaded, Notice, PageHeader, TextLink } from "@/components/ui";
+import { Card, Empty, Facts, isRefused, Loaded, Notice, PageHeader, TextLink } from "@/components/ui";
 import { Explanation } from "@/features/explanation";
 import { DemoRelease, IncidentActions } from "@/features/incident-actions";
 import { Evidence, Timeline } from "@/features/timeline";
 import { type Schemas, useApi } from "@/lib/api";
 import { countOf, formatDateTime, formatFull, UNKNOWN } from "@/lib/format";
-import { fieldNames, fieldValue, incidentEvents, incidentStatus, lookup, priority, resolutionKinds } from "@/lib/labels";
+import { fieldNames, fieldValue, incidentEvents, incidentStatus, lookup, openAnswer, priority, resolutionKinds } from "@/lib/labels";
 import { useUrlState } from "@/lib/url-state";
 
 type Process = Schemas["ProcessDetail"];
@@ -21,18 +21,37 @@ const ACTIVE = ["OPEN", "ACKNOWLEDGED", "IN_PROGRESS"];
 /** Entry through the process: the most relevant incident is shown with it. */
 export function ProcessCase({ processId }: { processId: string }) {
   const { values } = useUrlState();
+  const [kept, setKept] = useState<string>();
   const process = useApi<Process>(`/processes/${encodeURIComponent(processId)}`);
+  const incidents = process.data?.incidents ?? [];
+  const chosen =
+    incidents.find((i) => i.incident_key === (values.stoerung ?? kept)) ??
+    incidents.find((i) => ACTIVE.includes(i.status)) ??
+    incidents[0];
+  // An incident that opens later must not replace the one somebody is working on.
+  if (chosen && chosen.incident_key !== kept) setKept(chosen.incident_key);
+  const others = incidents.filter((i) => ACTIVE.includes(i.status) && i !== chosen);
   return (
     <>
       <BackLink section="/prozesse" text="Zurück zum Prozessmonitor" />
       <Loaded result={process}>
-        {(data) => {
-          const chosen =
-            data.incidents.find((i) => i.incident_key === values.stoerung) ??
-            data.incidents.find((i) => ACTIVE.includes(i.status)) ??
-            data.incidents[0];
-          return <Case process={data} incidentKey={chosen?.incident_key} />;
-        }}
+        {(data) => (
+          <>
+            {others.length > 0 && (
+              <div className="mb-4">
+                <Notice tone="warning">
+                  Zu diesem Vorgang {others.length === 1 ? "ist eine weitere Störung" : "sind weitere Störungen"} aktiv:{" "}
+                  {others.map((item) => (
+                    <TextLink key={item.id} href={`?stoerung=${item.incident_key}`} className="mr-2">
+                      {item.incident_key}
+                    </TextLink>
+                  ))}
+                </Notice>
+              </div>
+            )}
+            <Case process={data} incidentKey={chosen?.incident_key} />
+          </>
+        )}
       </Loaded>
     </>
   );
@@ -62,7 +81,7 @@ export function IncidentCase({ incidentId }: { incidentId: string }) {
 
 const subscribe = () => () => undefined;
 
-function BackLink({ section, text }: { section: string; text: string }) {
+export function BackLink({ section, text }: { section: string; text: string }) {
   // The list stores its address, so going back restores filters, sorting and page.
   const href = useSyncExternalStore(
     subscribe,
@@ -79,9 +98,12 @@ function BackLink({ section, text }: { section: string; text: string }) {
 
 function Case({ process: data, incidentKey }: { process: Process; incidentKey?: string }) {
   const { process } = data;
-  const incident = useApi<Incident>(incidentKey ? `/incidents/${incidentKey}` : null);
+  // The stream does not report an incident to people who may no longer see it, so ask now and then.
+  const incident = useApi<Incident>(incidentKey ? `/incidents/${incidentKey}` : null, {}, { refreshInterval: 60_000 });
   const timeline = useApi<Schemas["TimelineOut"]>(`/processes/${encodeURIComponent(process.process_id)}/timeline`);
-  const detail = incidentKey ? incident.data : undefined;
+  // While another incident is loading, the data of the previous one is still there.
+  const current = incident.data?.incident.incident_key === incidentKey && !isRefused(incident.error);
+  const detail = current ? incident.data : undefined;
   return (
     <>
       <PageHeader
@@ -93,7 +115,7 @@ function Case({ process: data, incidentKey }: { process: Process; incidentKey?: 
           </>
         }
       />
-      <Layers data={data} detail={detail} />
+      <Layers data={data} incident={detail?.incident ?? data.incidents.find((i) => i.incident_key === incidentKey)} />
       {data.needs_review && (
         <div className="mb-4">
           <Notice tone="warning">
@@ -125,7 +147,7 @@ function Case({ process: data, incidentKey }: { process: Process; incidentKey?: 
           )}
           {!incidentKey && (
             <Card title="Störungen">
-              <p className="text-muted">Zu diesem Vorgang gibt es keine Störung.</p>
+              <p className="text-muted">Zu diesem Vorgang gibt es keine eigene Störung.</p>
             </Card>
           )}
         </div>
@@ -135,8 +157,9 @@ function Case({ process: data, incidentKey }: { process: Process; incidentKey?: 
 }
 
 /** The three independent layers side by side: a delivered message is not a finished process. */
-function Layers({ data, detail }: { data: Process; detail?: Incident }) {
+function Layers({ data, incident }: { data: Process; incident?: Schemas["IncidentItem"] }) {
   const { process } = data;
+  const source = data.source_incidents;
   const layers: { name: string; test: string; status: ReactNode; lines: ReactNode[] }[] = [
     {
       name: "Technische Verarbeitung",
@@ -163,15 +186,28 @@ function Layers({ data, detail }: { data: Process; detail?: Incident }) {
     {
       name: "Störung",
       test: "layer-incident",
-      status: detail ? <Status kind="incident" code={detail.incident.status} /> : <span>Keine Störung</span>,
-      lines: detail
-        ? [
-            `${detail.incident.incident_key}, Priorität ${lookup(priority, detail.incident.priority).text}`,
-            detail.incident.assignee
-              ? `Bearbeitung: ${detail.incident.assignee}`
-              : `Team ${detail.incident.owner_team}, keiner Person zugewiesen`,
-          ]
-        : ["Der Vorgang verlief bisher ohne Störung"],
+      status: incident ? <Status kind="incident" code={incident.status} /> : <span>Keine eigene Störung</span>,
+      lines: [
+        ...(incident
+          ? [
+              `${incident.incident_key}, Priorität ${lookup(priority, incident.priority).text}`,
+              incident.assignee
+                ? `Bearbeitung: ${incident.assignee}`
+                : `Team ${incident.owner_team}, keiner Person zugewiesen`,
+            ]
+          : source.length === 0
+            ? [
+                process.business_status === "UNKNOWN"
+                  ? "Der Zustand des Vorgangs ist unbekannt"
+                  : "Der Vorgang verlief bisher ohne Störung",
+              ]
+            : []),
+        ...source.map((item) => (
+          <span key={item.id}>
+            Quelle gestört: <TextLink href={`/stoerungen/${item.incident_key}`}>{item.incident_key}</TextLink>
+          </span>
+        )),
+      ],
     },
   ];
   return (
@@ -359,8 +395,15 @@ function Deadlines({ items }: { items: Schemas["DeadlineItem"][] }) {
               ["Beginn", formatFull(item.started_at)],
               ["Warnung ab", formatFull(item.warn_at)],
               ["Frist endet", formatFull(item.breach_at)],
-              ["Verletzt seit", item.breached_at ? formatFull(item.breached_at) : "Nicht verletzt"],
-              ["Antwort", item.resolved_at ? formatFull(item.resolved_at) : "Noch keine"],
+              [
+                "Verletzt seit",
+                item.breached_at
+                  ? formatFull(item.breached_at)
+                  : item.state === "OBSERVATION_GAP"
+                    ? UNKNOWN
+                    : "Nicht verletzt",
+              ],
+              ["Antwort", item.resolved_at ? formatFull(item.resolved_at) : openAnswer(item.state)],
               ["Regel", `Interne Regel, Version ${item.policy_version}`],
             ]}
           />

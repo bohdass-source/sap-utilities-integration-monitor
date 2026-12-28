@@ -239,7 +239,16 @@ async def get_report(report_id: uuid.UUID, session: DbSession, principal: Curren
     return _out(report, author or "Unbekannt")
 
 
-@router.get("/{report_id}/download", response_class=Response)
+@router.get(
+    "/{report_id}/download",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {kind.partition(";")[0]: {} for _, kind in RENDERERS.values()},
+            "description": "Berichtsdatei",
+        }
+    },
+)
 async def download(report_id: uuid.UUID, session: DbSession, principal: CurrentPrincipal) -> Response:
     report = await _find(session, principal, report_id, undefer(Report.content))
     return Response(

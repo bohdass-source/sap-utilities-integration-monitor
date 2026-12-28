@@ -10,6 +10,7 @@ type Result = Schemas["ExplainOut"];
 
 const FALLBACKS: Record<string, string> = {
   PROVIDER_NOT_CONFIGURED: "Es ist kein Modell eingerichtet.",
+  MODEL_BUSY: "Das Modell ist gerade ausgelastet.",
   TIMEOUT: "Das Modell hat nicht rechtzeitig geantwortet.",
   PROVIDER_UNAVAILABLE: "Das Modell war nicht erreichbar.",
   INVALID_OUTPUT: "Die Antwort des Modells entsprach nicht dem erlaubten Format.",

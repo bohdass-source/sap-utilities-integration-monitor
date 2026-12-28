@@ -2,6 +2,7 @@
 
 import { Status } from "@/components/status";
 import { Card, Loaded, PageHeader, TextLink } from "@/components/ui";
+import { BackLink } from "@/features/case-view";
 import { ObservationFacts } from "@/features/timeline";
 import { type Schemas, useApi } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -10,9 +11,7 @@ export function MessageView({ messageId }: { messageId: string }) {
   const result = useApi<Schemas["MessageDetail"]>(`/messages/${encodeURIComponent(messageId)}`);
   return (
     <>
-      <TextLink href="/nachrichten" className="mb-3 inline-block">
-        Zurück zum Nachrichtenmonitor
-      </TextLink>
+      <BackLink section="/nachrichten" text="Zurück zum Nachrichtenmonitor" />
       <Loaded result={result}>
         {({ message, observations }) => (
           <>

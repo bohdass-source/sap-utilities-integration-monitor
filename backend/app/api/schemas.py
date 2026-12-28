@@ -31,6 +31,21 @@ class ErrorDetail(BaseModel):
 
 
 class ErrorOut(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "error": {
+                        "code": "VERSION_CONFLICT",
+                        "message_de": "Die Störung wurde zwischenzeitlich geändert.",
+                        "trace_id": "0f8b7c1e5a2d4f60",
+                        "details": {},
+                    }
+                }
+            ]
+        }
+    )
+
     error: ErrorDetail
 
 
@@ -254,6 +269,7 @@ class ProcessDetail(BaseModel):
     steps: list[StepOut]
     deadlines: list[DeadlineItem]
     incidents: list[IncidentItem]
+    source_incidents: list[IncidentItem]
     demo_release: "ReleaseOut | None" = None
 
 

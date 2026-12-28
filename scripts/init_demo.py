@@ -55,7 +55,11 @@ def create() -> None:
 def main() -> int:
     if TARGET.exists():
         print(".env already exists and was not changed.")
-        missing = [name for name in SECRETS if not read(TARGET).get(name)]
+        present = read(TARGET)
+        # Without demo mode there are no demo accounts and therefore no password for them.
+        demo = present.get("DEMO_MODE", "true").strip().lower() not in {"false", "0", "no", "off"}
+        needed = [name for name in SECRETS if demo or name != "DEMO_USER_PASSWORD"]
+        missing = [name for name in needed if not present.get(name)]
         if missing:
             print(f"These values are empty and must be set: {', '.join(missing)}")
             return 1

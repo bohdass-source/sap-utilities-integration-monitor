@@ -7,9 +7,9 @@ import { Direction, Status } from "@/components/status";
 import { Button, Dialog, Empty, ErrorNotice, Field, Loaded, PageHeader } from "@/components/ui";
 import { QuarantineList } from "@/features/case-view";
 import { deadlineColumns, processColumns, When } from "@/features/columns";
-import { useCommand } from "@/features/incident-actions";
 import { List, useRememberList } from "@/features/list-page";
-import { type Schemas, send, useApi } from "@/lib/api";
+import { type Schemas, useApi } from "@/lib/api";
+import { useCommand } from "@/lib/command";
 import { UNKNOWN } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useUrlState } from "@/lib/url-state";
@@ -89,14 +89,12 @@ function Unlinked() {
     event.preventDefault();
     if (!chosen) return;
     const form = new FormData(event.currentTarget);
-    const done = await command.run(() =>
-      send("POST", `/observations/${chosen.id}/link`, {
-        process_id: String(form.get("process_id")).trim(),
-        reason: String(form.get("reason")).trim(),
-        expected_version: chosen.version,
-      }),
-    );
-    if (done) close();
+    const outcome = await command.run("POST", `/observations/${chosen.id}/link`, {
+      process_id: String(form.get("process_id")).trim(),
+      reason: String(form.get("reason")).trim(),
+      expected_version: chosen.version,
+    });
+    if (outcome === "done") close();
   };
   return (
     <>

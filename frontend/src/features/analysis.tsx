@@ -1,17 +1,20 @@
 "use client";
 
-import { FilterBar, filterQuery } from "@/components/filters";
+import { FilterBar } from "@/components/filters";
 import { Card, Empty, Loaded, PageHeader, TextLink } from "@/components/ui";
 import { apiUrl, type Schemas, useApi } from "@/lib/api";
+import { filterLink, filterQuery } from "@/lib/filter-query";
 import { formatNumber, formatPercent } from "@/lib/format";
+import { useSession } from "@/lib/session";
 import { useUrlState } from "@/lib/url-state";
 
 export function Analysis() {
   const { values } = useUrlState();
-  const filter = filterQuery(values);
+  const { me } = useSession();
+  const filter = filterQuery(values, me.now);
   const result = useApi<Schemas["AnalysisOut"]>("/analysis", filter);
   const to = (path: string, extra: Record<string, string>) =>
-    apiUrl("", { ...filter, ...extra }).replace("/api/v1", path);
+    apiUrl("", { ...filterLink(values), ...extra }).replace("/api/v1", path);
   return (
     <>
       <PageHeader title="Fehleranalyse" intro="Ursachen gruppieren und Schnittstellen vergleichen." />

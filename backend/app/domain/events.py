@@ -44,7 +44,29 @@ FreeText = Annotated[str, AfterValidator(_storable)]
 
 
 class EventIn(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        extra="forbid",
+        str_strip_whitespace=True,
+        json_schema_extra={
+            "examples": [
+                {
+                    "schema_version": 1,
+                    "source_id": "partner-01",
+                    "event_id": "EVT-1001",
+                    "message_id": "MSG-1001",
+                    "operation_id": "OP-1001",
+                    "process_id": "PROC-DEMO-1001",
+                    "process_type": "Lieferantenwechsel",
+                    "step": "LIEFERBEGINN_SUBMIT",
+                    "sender_role": "LF",
+                    "receiver_role": "NB",
+                    "occurred_at": "2026-01-15T10:05:00+01:00",
+                    "technical_status": "COMPLETED",
+                    "http_status": 200,
+                }
+            ]
+        },
+    )
 
     schema_version: Literal[1]
     source_id: ExternalId
