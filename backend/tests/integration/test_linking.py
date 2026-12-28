@@ -1,5 +1,6 @@
 """Linking, episodes and deadlines must not depend on the order in which the facts arrive."""
 
+import random
 from datetime import UTC, datetime
 from itertools import permutations
 from typing import Any
@@ -354,3 +355,172 @@ async def test_late_request_does_not_report_a_decided_refusal_again(
     [incident] = await incidents_of(feed.workspace_id)
     assert (incident.status, incident.operation_id) == ("RESOLVED", submit["operation_id"])
     assert await count(Notification, feed.workspace_id) == 1
+
+
+MASTER = "Stammdatenänderung"
+
+
+def submit(feed: Feed, event_id: str, when: str, key: str, operation: str, **changes: Any) -> dict[str, Any]:
+    case = {
+        "process_id": key,
+        "process_type": MASTER,
+        "operation_id": operation,
+        "message_id": f"M-{event_id}",
+    }
+    return feed.event(event_id, "STAMMDATEN_SUBMIT", when, **(case | changes))
+
+
+def confirm(
+    feed: Feed, event_id: str, when: str, outcome: str = "ACCEPTED", **changes: Any
+) -> dict[str, Any]:
+    case = {"message_id": f"M-{event_id}", "business_outcome": outcome}
+    return feed.event(event_id, "STAMMDATEN_CONFIRM", when, **(case | changes))
+
+
+async def refusals(feed: Feed) -> list[tuple[str | None, bool, list[str]]]:
+    found = [i for i in await incidents_of(feed.workspace_id) if i.rule_code == "MASTER_DATA_REJECTED"]
+    return sorted((i.operation_id, i.recovered_at is not None, i.occurrence_ids) for i in found)
+
+
+async def test_open_refusal_is_not_hidden_by_the_recovery_of_another_operation(
+    client: httpx.AsyncClient,
+) -> None:
+    for order in ([0, 1, 2, 3, 4, 5], [0, 1, 3, 2, 4, 5]):
+        feed = await new_feed(at(9, 24))
+        events = [
+            submit(feed, "A", "09:00", "P-1", "OP1"),
+            confirm(feed, "RA", "09:05", "REJECTED", process_id="P-1", operation_id="OP1"),
+            submit(feed, "B", "09:10", "P-1", "OP2"),
+            confirm(feed, "RB", "09:12", "REJECTED", process_id="P-1"),
+            submit(feed, "A2", "09:20", "P-1", "OP1"),
+            confirm(feed, "RA2", "09:22", process_id="P-1", operation_id="OP1"),
+        ]
+        for position in order:
+            await send(client, feed, events[position])
+        assert await refusals(feed) == [("OP1", True, ["RA"]), ("OP2", False, ["RB"])], order
+
+
+async def test_reply_with_an_operation_of_its_own_is_never_split(
+    client: httpx.AsyncClient, feed: Feed
+) -> None:
+    ident = {"process_type": "MaLo-ID-Ermittlung", "correlation_id": "C"}
+    reply = {"operation_id": "NB-7", "correlation_id": "C", "message_id": "M-R"}
+    first = feed.event("R1", "MALO_IDENT_RESPONSE", "11:51", technical_status="PROCESSING", **reply)
+    second = feed.event("R2", "MALO_IDENT_RESPONSE", "11:52", business_outcome="IDENTIFIED", **reply)
+    await send(client, feed, feed.event("A", "MALO_IDENT_REQUEST", "11:50", process_id="P-A", **ident))
+    await send(client, feed, first, second)
+    assert (await process_of(feed.workspace_id, "P-A")).business_status == "COMPLETED"
+    for number in (1, 2):
+        await send(
+            client, feed, feed.event(f"B{number}", "MALO_IDENT_REQUEST", "11:50", process_id="P-B", **ident)
+        )
+        states = await link_states(feed)
+        assert (states["R1"], states["R2"]) == ("AMBIGUOUS", "AMBIGUOUS")
+    assert (await process_of(feed.workspace_id, "P-A")).business_status == "WAITING_FOR_REPLY"
+
+
+async def test_partners_of_a_manual_link_do_not_contradict_the_right_reply(
+    client: httpx.AsyncClient, feed: Feed
+) -> None:
+    await clock(feed, at(9, 40))
+    reply = confirm(feed, "R", "09:05", correlation_id="C", **between(NB, LF))
+    foreign = confirm(feed, "H", "09:06", correlation_id="E", **between("ZZ-1", "YY-1"))
+    await send(client, feed, submit(feed, "A", "09:00", "P-1", "OP1", correlation_id="C"), reply, foreign)
+    await link(feed, "H", "P-1")
+    assert (await link_states(feed))["R"] == "LINKED"
+    assert (await process_of(feed.workspace_id, "P-1")).business_status == "COMPLETED"
+
+
+async def test_partner_named_under_another_correlation_id_explains_the_reply(
+    client: httpx.AsyncClient, feed: Feed
+) -> None:
+    await clock(feed, at(9, 40))
+    request, response, begin = switch_case(feed, "P-A", 2)
+    reply = feed.event(
+        "R",
+        "LIEFERBEGINN_CONFIRM",
+        "09:12",
+        business_outcome="ACCEPTED",
+        correlation_id="SHARED",
+        **between(NB, LF),
+    )
+    await send(client, feed, request | between(LF, MSB), response | between(MSB, LF), reply)
+    assert (await link_states(feed))["R"] == "AMBIGUOUS"
+    await send(client, feed, begin | between(LF, NB) | {"correlation_id": "C-LB"})
+    assert (await link_states(feed))["R"] == "LINKED"
+    assert (await process_of(feed.workspace_id, "P-A")).business_status == "COMPLETED"
+    assert await incidents_of(feed.workspace_id) == []
+
+
+def random_messages(rng: random.Random) -> list[dict[str, Any]]:
+    """Two processes that share ids, replies with any reference and sometimes one that a person assigns."""
+    partners = {"P-A": (LF, NB), "P-B": ("LF-015", "NB-009")}
+    found: list[dict[str, Any]] = []
+    for key, pair in partners.items():
+        for number in range(rng.randint(1, 2)):
+            own = rng.choice([f"{key}-O", f"{key}-O{number}", "SHARED-OP"])
+            case = {"process_id": key, "process_type": MASTER, "operation_id": own}
+            named = between(*pair) if rng.random() < 0.6 else {}
+            found.append({"event_id": f"{key}{number}", "step": "STAMMDATEN_SUBMIT", **case, **named})
+    for number in range(rng.randint(1, 3)):
+        operation = rng.choice([None, None, "P-A-O", "P-B-O", "SHARED-OP", "NB-7", "NB-7"])
+        sender, receiver = rng.choice(list(partners.values()))
+        named = between(receiver, sender) if rng.random() < 0.6 else {}
+        found.append(
+            {"event_id": f"R{number}", "step": "STAMMDATEN_CONFIRM", "operation_id": operation, **named}
+        )
+    if rng.random() < 0.5:
+        hand = {"operation_id": rng.choice([None, "H-1"]), **between("ZZ-1", "YY-1")}
+        found.append({"event_id": "HAND", "step": "STAMMDATEN_CONFIRM", **hand})
+    for event, minute in zip(found, rng.sample(range(1, 40), len(found)), strict=True):
+        event |= {"at": f"09:{minute:02}", "correlation_id": rng.choice(["C", "C", "D"])}
+        event["message_id"] = f"M-{event['event_id']}"
+        if event["step"] == "STAMMDATEN_CONFIRM":
+            event["business_outcome"] = rng.choice(["ACCEPTED", "REJECTED"])
+        if event["event_id"] == "HAND":
+            event["correlation_id"] = "E"
+    return found
+
+
+async def outcome(feed: Feed) -> tuple[Any, ...]:
+    async with transaction() as session:
+        rows = await session.scalars(select(Process).where(Process.workspace_id == feed.workspace_id))
+        processes = {row.id: row for row in rows}
+        seen = await session.scalars(select(Observation).where(Observation.workspace_id == feed.workspace_id))
+        links = {
+            o.event_id: processes[o.process_id].process_key if o.process_id else o.link_state for o in seen
+        }
+        stored = await session.scalars(select(Deadline).where(Deadline.workspace_id == feed.workspace_id))
+        waits = {(d.operation_id, d.start_event_id, d.state, d.reply_event_id) for d in stored}
+    states = {p.process_key: p.business_status for p in processes.values()}
+    active = {
+        (processes[i.process_id].process_key, i.operation_id, i.rule_code)
+        for i in await incidents_of(feed.workspace_id)
+        if i.process_id and i.recovered_at is None
+    }
+    return links, states, {wait for wait in waits if wait[2] != "CANCELLED"}, active
+
+
+@pytest.mark.parametrize("seed", range(12))
+async def test_random_messages_lead_to_the_same_result_in_every_order(
+    client: httpx.AsyncClient, seed: int
+) -> None:
+    rng = random.Random(seed)
+    messages = random_messages(rng)
+    expected = None
+    for _ in range(3):
+        feed = await new_feed(at(9, 45))
+        waiting = "HAND" in {m["event_id"] for m in messages}
+        rest = list(messages)
+        while rest:
+            size = rng.randint(1, 3)
+            batch, rest = rest[:size], rest[size:]
+            await send(client, feed, *[feed.event(**message) for message in batch])
+            states = await link_states(feed)
+            if waiting and "HAND" in states and "P-A" in {k[:3] for k in states}:
+                await link(feed, "HAND", "P-A")
+                waiting = False
+        result = await outcome(feed)
+        expected = expected or result
+        assert result == expected, [m["event_id"] for m in messages]
+        rng.shuffle(messages)

@@ -220,6 +220,8 @@ async def _finish(
         now = workspace_now(workspace)
         source.last_attempt_at = now
         if error is None:
+            if source.last_success_at is None:
+                await rejected.date_first_reading(session, source.id)
             source.last_success_at = max(source.last_success_at or read_until, read_until)
             source.last_error_code = source.last_http_status = source.outage_since = None
             await incidents.mark_source_recovered(session, source, now)

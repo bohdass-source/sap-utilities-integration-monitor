@@ -33,11 +33,17 @@ def reference_of(position: int, payload: dict[str, Any]) -> str:
     return f"{position}:{digest[:12]}"
 
 
-async def record(session: AsyncSession, source: Source, entries: Sequence[Rejected]) -> None:
-    """An entry without a usable time can stand for anything after the last complete reading."""
+async def record(
+    session: AsyncSession, source: Source, entries: Sequence[Rejected], *, since: datetime | None = None
+) -> None:
+    """An entry without a usable time can stand for anything after the last complete reading.
+
+    ``since`` is an earlier time that it can stand for. During the first reading nobody knows the oldest event
+    yet, because a later page may bring it; ``date_first_reading`` adds the time.
+    """
     if not entries:
         return
-    oldest = source.last_success_at or await _oldest_event(session, source) or NEVER
+    oldest = min(filter(None, (source.last_success_at or NEVER, since)))
     await session.execute(
         insert(RejectedEntry)
         .values(
@@ -57,10 +63,26 @@ async def record(session: AsyncSession, source: Source, entries: Sequence[Reject
     )
 
 
-async def _oldest_event(session: AsyncSession, source: Source) -> datetime | None:
-    """Until the first reading is complete, the entry may belong to any event read so far."""
+async def date_first_reading(session: AsyncSession, source_id: uuid.UUID) -> None:
+    """The first reading is complete: an entry without a time belongs to one of the events read so far."""
     time = cast(InboxEvent.payload["occurred_at"].astext, DateTime(timezone=True))
-    return await session.scalar(select(func.min(time)).where(InboxEvent.source_id == source.id))
+    oldest = await session.scalar(select(func.min(time)).where(InboxEvent.source_id == source_id))
+    if oldest:
+        await session.execute(
+            update(RejectedEntry)
+            .where(RejectedEntry.source_id == source_id, RejectedEntry.occurred_at == NEVER)
+            .values(occurred_at=oldest)
+        )
+
+
+async def oldest_time(
+    session: AsyncSession, source_id: uuid.UUID, references: Collection[str]
+) -> datetime | None:
+    return await session.scalar(
+        select(func.min(RejectedEntry.occurred_at)).where(
+            RejectedEntry.source_id == source_id, RejectedEntry.reference.in_(references)
+        )
+    )
 
 
 async def open_references(session: AsyncSession, source_id: uuid.UUID) -> set[str]:

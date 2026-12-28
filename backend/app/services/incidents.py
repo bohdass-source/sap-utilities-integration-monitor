@@ -1,7 +1,7 @@
 """Incident episodes: aggregation, notifications and user decisions."""
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from sqlalchemy import select
@@ -171,6 +171,7 @@ async def reconcile_process(
     replay = workspace.clock_mode == "demo"
     keys = [f"process:{process.process_key}:{f.operation_id}:{f.code}" for f in view.findings]
     current = set(keys)
+    _hand_over(session, dict(zip(keys, view.findings, strict=True)), incidents, now)
     for key, finding in zip(keys, view.findings, strict=True):
         episodes = sorted((i for i in incidents if i.aggregation_key == key), key=lambda i: i.episode_no)
         if not episodes:
@@ -230,6 +231,38 @@ async def reconcile_process(
                 incident.incident_key,
                 now,
             )
+
+
+def _hand_over(
+    session: AsyncSession, findings: Mapping[str, Finding], incidents: Sequence[Incident], now: datetime
+) -> None:
+    """Release occurrences that turned out to belong to another operation, which reports them itself.
+
+    Otherwise the recovery of the first operation would hide that the other one is still open. What a person
+    has decided on stays as it is.
+    """
+    for incident in incidents:
+        finding = findings.get(incident.aggregation_key)
+        if finding is None or not is_active(incident):
+            continue
+        own = {o.key: o.at for o in finding.occurrences}
+        elsewhere = {
+            o.key: key
+            for key, other in findings.items()
+            if other.code == finding.code and key != incident.aggregation_key
+            for o in other.occurrences
+        }
+        moved = {key for key in incident.occurrence_ids if key not in own and key in elsewhere}
+        if not moved:
+            continue
+        kept = [key for key in incident.occurrence_ids if key not in moved]
+        times = [own[key] for key in kept if key in own] or list(own.values())
+        incident.occurrence_ids, incident.occurrence_count = kept, len(kept)
+        incident.first_occurrence_at, incident.last_occurrence_at = min(times), max(times)
+        incident.version += 1
+        steps = sorted({findings[elsewhere[key]].operation_id for key in moved})
+        comment = f"{len(moved)} Vorkommen gehören zu Schritt: {', '.join(steps)}"
+        add_event(session, incident, "OCCURRENCES_MOVED", now, comment=comment)
 
 
 def _under_other_operation(incidents: Sequence[Incident], finding: Finding) -> list[Incident]:

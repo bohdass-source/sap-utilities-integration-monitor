@@ -463,3 +463,55 @@ def test_reply_does_not_answer_a_request_that_never_arrived() -> None:
         kind=ProcessType.MASTER_DATA,
     )
     assert [d.state for d in view.deadlines] == [DeadlineState.MET]
+
+
+def test_repeated_status_after_an_early_refusal_is_no_correction() -> None:
+    events = [
+        obs("R", "STAMMDATEN_CONFIRM", 5, "S", message_id="R1", business_outcome=Out.REJECTED),
+        obs("E1", "STAMMDATEN_SUBMIT", 6, "S", message_id="M1", source_version=1),
+        obs("E1b", "STAMMDATEN_SUBMIT", 7, "S", message_id="M1", source_version=2),
+    ]
+    view = run(events, kind=ProcessType.MASTER_DATA)
+    assert view.business_status is BusinessStatus.REJECTED
+    assert [d.state for d in view.deadlines] == [DeadlineState.MET]
+    [refusal] = view.findings
+    assert refusal.correction_event_id is None
+
+
+def test_answer_to_a_correction_survives_an_unrelated_request() -> None:
+    events = [
+        obs("E1", "STAMMDATEN_SUBMIT", 0, "OP1", message_id="M1"),
+        obs("R1", "STAMMDATEN_CONFIRM", 2, None, message_id="A1", business_outcome=Out.REJECTED),
+        obs("E2", "STAMMDATEN_SUBMIT", 10, "OP1", message_id="M2"),
+        obs("R2", "STAMMDATEN_CONFIRM", 12, None, message_id="A2", business_outcome=Out.ACCEPTED),
+        obs("E3", "STAMMDATEN_SUBMIT", 30, "OP2", message_id="M3"),
+        obs("R3", "STAMMDATEN_CONFIRM", 32, "OP2", message_id="A3", business_outcome=Out.ACCEPTED),
+    ]
+    for known in (4, 5, 6):
+        view = run(events[:known], now=33, kind=ProcessType.MASTER_DATA)
+        assert [d.reply_event_id for d in view.deadlines][:2] == ["R1", "R2"]
+        [refusal] = view.findings
+        assert refusal.recovered_at
+    assert view.business_status is BusinessStatus.COMPLETED
+
+
+def test_later_events_never_take_an_answer_away() -> None:
+    """Random histories, read event by event. The partner does not name the operation of the request."""
+    for seed in range(1500):
+        rng, minute, events = random.Random(seed), 0, []
+        for i in range(rng.randint(3, 7)):
+            minute += rng.randint(1, 5)
+            if i == 0 or rng.random() < 0.5:
+                message = rng.choice([None, "M1", "M2", f"M-{i}"])
+                own = rng.choice(["OP1", "OP2"])
+                events.append(obs(f"E{i}", "STAMMDATEN_SUBMIT", minute, own, message_id=message))
+            else:
+                outcome = rng.choice([Out.ACCEPTED, Out.REJECTED])
+                operation = rng.choice([None, "NB"])
+                events.append(obs(f"R{i}", "STAMMDATEN_CONFIRM", minute, operation, business_outcome=outcome))
+        before: dict[str, str | None] = {}
+        for known in range(1, len(events) + 1):
+            view = run(events[:known], now=minute + 1, kind=ProcessType.MASTER_DATA)
+            after = {d.start_event_id: d.reply_event_id for d in view.deadlines}
+            assert {k: v for k, v in before.items() if v}.items() <= after.items(), (seed, known)
+            before = after

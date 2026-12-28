@@ -248,24 +248,21 @@ def _exchanges(ordered: Sequence[Obs]) -> dict[ExchangeKey, list[Obs]]:
 def _adopt_replies(grouped: dict[ExchangeKey, list[Obs]]) -> dict[ExchangeKey, list[Obs]]:
     """Find the request for a linked reply that has none in its own operation.
 
-    The partner may use its own operation id or none. Such a reply answers the only request that was
-    delivered before it and is still without an answer. A later request cannot take it away again. If several
-    requests are open, the reply stays on its own.
+    The partner may use its own operation id or none. Such a reply answers the only request that was open at
+    its time. Nothing that happened later can take it away again. If several requests were open, the reply
+    stays on its own.
     """
     asking = [key for key, events in grouped.items() if any(e.step == key[1] for e in events)]
     result = {key: list(grouped[key]) for key in grouped if key[1] is None or key in asking}
-    answered = {key for key in asking if any(_answers(e) for e in grouped[key])}
     for origin, events in sorted(_orphans(grouped, result), key=lambda item: item[1][0].sort_key):
         askers = [key for key in asking if key[1] == origin[1]]
-        waiting = [
-            key
-            for key in askers
-            if key not in answered and any(_delivered_before(e, key, events[0]) for e in grouped[key])
-        ]
-        target = waiting[0] if len(waiting) == 1 else askers[0] if len(askers) == 1 else origin
+        earlier = {key: _until(events[0], result[key]) for key in askers}
+        asked = [key for key in askers if any(_is_delivered_request(e, key) for e in earlier[key])]
+        waiting = [key for key in asked if _is_open(key, earlier[key])]
+        # Without an open request it repeats an answer, or its request was logged after it.
+        possible = waiting or asked or askers
+        target = possible[0] if len(possible) == 1 else origin
         result.setdefault(target, []).extend(events)
-        if any(_answers(e) for e in events):
-            answered.add(target)
     return {key: sorted(events, key=lambda e: e.sort_key) for key, events in result.items()}
 
 
@@ -292,10 +289,40 @@ def _answers(event: Obs) -> bool:
     )
 
 
-def _delivered_before(event: Obs, key: ExchangeKey, reply: Obs) -> bool:
+def _until(reply: Obs, events: Iterable[Obs]) -> list[Obs]:
+    return sorted((e for e in events if e.occurred_at <= reply.occurred_at), key=lambda e: e.sort_key)
+
+
+def _is_delivered_request(event: Obs, key: ExchangeKey) -> bool:
     """A request that failed never reached the partner, so nobody can answer it."""
-    delivered = event.step == key[1] and classify_failure(event, STEPS.get(event.step)) is None
-    return delivered and event.occurred_at <= reply.occurred_at
+    return event.step == key[1] and classify_failure(event, STEPS.get(event.step)) is None
+
+
+def _is_open(key: ExchangeKey, events: Iterable[Obs]) -> bool:
+    """Whether the partner still owed an answer after these events.
+
+    After a refusal a new message asks again. A further status of the refused message does not.
+    """
+    is_open = False
+    may_ask = True  # a request opens the exchange: at the start and after a failure or refusal
+    early = False  # a refusal was logged before its request
+    asked: set[str | None] = set()
+    answered: set[str | None] = set()
+    for event in events:
+        failed = classify_failure(event, STEPS.get(event.step)) is not None
+        if _answers(event):
+            is_open, may_ask, answered = False, failed and bool(asked), set(asked)
+            early = failed and not asked
+        elif event.step == key[1]:
+            if failed:
+                is_open, may_ask, early = False, True, False
+            elif early:
+                may_ask, early = True, False
+                answered.add(event.message_id)
+            elif may_ask and (event.message_id is None or event.message_id not in answered):
+                is_open, may_ask = True, False
+            asked.add(event.message_id)
+    return is_open
 
 
 def _is_error(event: Obs) -> bool:
@@ -438,6 +465,8 @@ class _Progress:
             early = None
             if self.last_failure:
                 self.correction, self.receipt = event, None
+        elif event.message_id:
+            self.answered.add(event.message_id)
         self.waits.append(_Wait(event, reply=early, receipt=self.receipt))
         self.early = None
 

@@ -57,7 +57,7 @@ def read_lines(path: Path, source_key: str) -> Iterator[tuple[int, EventIn | Lin
                 continue
             item = _parse(number, raw, source_key)
             if isinstance(item, LineError):
-                item = replace(item, digest=hashlib.sha256(raw).hexdigest()[:12])
+                item = replace(item, digest=hashlib.sha256(raw.strip()).hexdigest()[:12])
             yield number, item
 
 

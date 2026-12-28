@@ -163,6 +163,7 @@ export const incidentEvents: Record<string, string> = {
   FINDING_REVISED: "Feststellung überprüft",
   ESCALATED: "Eskaliert",
   OPERATION_ASSIGNED: "Schritt zugeordnet",
+  OCCURRENCES_MOVED: "Vorkommen einem anderen Schritt zugeordnet",
 };
 
 export const resolutionKinds: Record<string, string> = {

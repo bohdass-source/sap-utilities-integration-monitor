@@ -159,7 +159,8 @@ _REDACTIONS = (
     # In groups with one kind of separator. Dates, network addresses and message numbers look alike.
     (
         re.compile(
-            rf"(?<![\d.])(?<!\d-)(?!(?<=-)\d+-)(?!{_DATE})(?!{_IP})(?=\d+([ .-]))[1-9](?:\3?\d){{10}}(?!\d)"
+            r"(?i)(?<!\d)(?<!\d[.-])(?!(?<=-)(?<!malo-)(?<!id-)(?<!nr-)\d+-)"
+            rf"(?!{_DATE})(?!{_IP})(?=\d+([ .-]))[1-9](?:\3?\d){{10}}(?!\d)"
         ),
         "[MaLo-ID entfernt]",
     ),

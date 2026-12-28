@@ -493,3 +493,53 @@ async def test_proven_breach_says_nothing_about_another_wait(feed: Feed, pages: 
     await collector.collect(feed.source_id)
     await drain()
     assert await deadlines(feed) == {"EV-1": "BREACHED", "EV-0": "OBSERVATION_GAP"}
+
+
+@pytest.mark.parametrize("copy", ["changed", "completed", "moved"])
+async def test_line_that_is_still_unreadable_keeps_its_limit(
+    feed: Feed, import_lines: Any, copy: str
+) -> None:
+    first = request(feed, at="09:00")
+    later = request(feed, "EV-2", "11:40") | {"process_id": "P-2", "operation_id": "OP-2"}
+    await import_lines(first, later, "{ broken")
+    assert await deadlines(feed) == {"EV-1": "OBSERVATION_GAP", "EV-2": "OBSERVATION_GAP"}
+    if copy == "changed":
+        await import_lines(first, later, "{ broken, still")
+    elif copy == "completed":
+        await import_lines(first, later, "{ broken\n")
+    else:
+        await import_lines(first, later, later | {"event_id": "EV-3"}, "{ broken, still")
+    assert (await deadlines(feed))["EV-1"] == "OBSERVATION_GAP"
+    assert await incidents_of(feed.workspace_id) == []
+
+
+async def test_next_export_does_not_settle_the_unreadable_line_of_the_last_one(
+    feed: Feed, import_lines: Any
+) -> None:
+    broken = {"occurred_at": "2026-01-15T08:05:00Z"}
+    await import_lines(request(feed, at="08:00"), json.dumps(broken))
+    next_day = request(feed, "EV-2", "10:00") | {"process_id": "P-2", "operation_id": "OP-2"}
+    end = request(feed, "EV-3", "11:55") | {"process_id": "P-3", "operation_id": "OP-3"}
+    await import_lines(next_day, json.dumps(broken | {"occurred_at": "2026-01-15T10:05:00Z"}), end)
+    states = await deadlines(feed)
+    assert (states["EV-1"], states["EV-2"]) == ("OBSERVATION_GAP", "OBSERVATION_GAP")
+    assert await incidents_of(feed.workspace_id) == []
+
+
+async def test_older_event_on_a_later_page_moves_the_limit_of_the_first_reading(
+    feed: Feed, pages: Script
+) -> None:
+    later = request(feed, "EV-2", "11:30") | {"process_id": "P-2", "operation_id": "OP-2"}
+    pages(
+        Page([RawItem(1, {"event_id": "EV-R"}), RawItem(2, later)], next_cursor="2"),
+        Page([RawItem(3, request(feed, at="09:00"))]),
+    )
+    await collector.collect(feed.source_id)
+    await drain()
+    assert await deadlines(feed) == {"EV-1": "OBSERVATION_GAP", "EV-2": "OBSERVATION_GAP"}
+    assert await incidents_of(feed.workspace_id) == []
+    async with transaction() as session:
+        [entry] = await session.scalars(
+            select(RejectedEntry).where(RejectedEntry.workspace_id == feed.workspace_id)
+        )
+    assert entry.occurred_at == at(9, 0)

@@ -164,6 +164,8 @@ async def import_file(
             source.last_attempt_at = workspace_now(workspace)
             if complete:
                 await _record_line_errors(session, source, path.name, errors)
+                if source.last_success_at is None:
+                    await rejected.date_first_reading(session, source.id)
                 if newest:
                     source.last_success_at = max(source.last_success_at or newest, newest)
                 await jobs.enqueue(session, workspace.id, jobs.EVALUATE, {}, dedupe_key="evaluate")
@@ -185,16 +187,20 @@ async def import_file(
 async def _record_line_errors(
     session: AsyncSession, source: Source, file: str, errors: list[LineError]
 ) -> None:
-    # The digest tells the same line of the same file from the one in tomorrow's export of that name.
+    # The digest tells an entry that somebody has checked from the one in tomorrow's export of that name.
     refused = [
         rejected.Rejected(f"{file}:{e.line}:{e.digest}", f"{e.code} {e.detail}".strip(), e.reported_at)
         for e in errors
     ]
-    # A corrected copy of the same file settles the lines that can be read now.
+    # A corrected copy of the same file settles the lines that can be read now. Lines may have moved in it, so
+    # an entry without a time stands for everything that the open entries of the file have stood for.
     known = {r for r in await rejected.open_references(session, source.id) if r.startswith(f"{file}:")}
-    await rejected.settle(session, source.id, known - {r.reference for r in refused})
+    since = await rejected.oldest_time(session, source.id, known)
+    lines = {f"{file}:{e.line}" for e in errors}
+    settled = {r for r in known if r.rpartition(":")[0] not in lines}
+    await rejected.settle(session, source.id, settled)
     for start in range(0, len(refused), IMPORT_BATCH):
-        await rejected.record(session, source, refused[start : start + IMPORT_BATCH])
+        await rejected.record(session, source, refused[start : start + IMPORT_BATCH], since=since)
 
 
 async def _find(
