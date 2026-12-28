@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, true
+from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, true, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -442,10 +442,9 @@ def _behind(statement: Rows, f: Filters, scope: Scope) -> Rows:
 
 
 def _redeliveries(f: Filters, scope: Scope) -> Rows:
-    linked = _behind(messages(_common(f), scope, Message.source_id, Message.message_id), f, scope).subquery()
-    of_message = exists().where(
-        linked.c.source_id == Observation.source_id, linked.c.message_id == Observation.message_id
-    )
+    linked = _behind(messages(_common(f), scope, Message.source_id, Message.message_id), f, scope)
+    # Not correlated: the database reads the filtered messages once instead of once per repeated event.
+    of_message = tuple_(Observation.source_id, Observation.message_id).in_(linked)
     # The message id is optional. Without one the event itself has to lie in the period.
     any_time = _common(f).model_copy(update={"from_": None, "to": None})
     of_process = and_(

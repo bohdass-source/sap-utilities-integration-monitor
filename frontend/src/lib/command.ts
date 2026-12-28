@@ -13,9 +13,17 @@ export interface Request {
 /**
  * Without a definite answer nobody knows whether the server has executed a command. The same command
  * therefore goes out again unchanged: same key and same version, so that it takes effect only once.
+ *
+ * ``identity`` tells what makes it the same command if the body contains values that move with the clock.
  */
-export function prepare(unanswered: Request | undefined, method: string, path: string, body?: Body): Request {
-  const content = { ...body, expected_version: undefined };
+export function prepare(
+  unanswered: Request | undefined,
+  method: string,
+  path: string,
+  body?: Body,
+  identity: Body | undefined = body,
+): Request {
+  const content = { ...identity, expected_version: undefined };
   const call = JSON.stringify([method, path, content]);
   return unanswered?.call === call ? unanswered : { call, key: randomKey(), body };
 }
@@ -32,8 +40,8 @@ export function useCommand() {
   const [error, setError] = useState<unknown>();
   const unanswered = useRef<Request>(undefined);
 
-  async function run(method: "POST" | "PATCH", path: string, body?: Body): Promise<Outcome> {
-    const request = prepare(unanswered.current, method, path, body);
+  async function run(method: "POST" | "PATCH", path: string, body?: Body, identity?: Body): Promise<Outcome> {
+    const request = prepare(unanswered.current, method, path, body, identity);
     unanswered.current = request;
     setBusy(true);
     setError(undefined);

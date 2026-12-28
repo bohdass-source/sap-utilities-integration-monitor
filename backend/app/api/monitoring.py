@@ -66,7 +66,7 @@ from app.persistence.models import (
     Workspace,
 )
 from app.services import processing, queries, sources
-from app.services.freshness import freshness
+from app.services.freshness import NEVER, freshness
 from app.services.queries import ACTIVE, FilterQuery, Filters, ListQuery, Scope
 
 router = APIRouter(tags=["Überwachung"])
@@ -431,7 +431,7 @@ async def list_interfaces(
                 source=source,
                 reference=entry.reference,
                 error=entry.error,
-                occurred_at=entry.occurred_at,
+                occurred_at=None if entry.occurred_at == NEVER else entry.occurred_at,
                 recorded_at=entry.recorded_at,
             )
             for entry, source in await session.execute(

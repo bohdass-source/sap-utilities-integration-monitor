@@ -386,7 +386,7 @@ class RejectedOut(BaseModel):
     source: str
     reference: str
     error: str
-    occurred_at: datetime
+    occurred_at: datetime | None  # not known if nothing before it could be read
     recorded_at: datetime
 
 

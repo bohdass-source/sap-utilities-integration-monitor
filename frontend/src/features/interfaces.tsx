@@ -119,7 +119,7 @@ function Rejected({ items, total }: { items: Schemas["RejectedOut"][]; total: nu
           { header: "Quelle", cell: (row) => <span className="font-mono text-xs">{row.source}</span> },
           { header: "Referenz", cell: (row) => <span className="font-mono text-xs">{row.reference}</span> },
           { header: "Grund", cell: (row) => <span className="font-mono text-xs">{row.error}</span> },
-          { header: "Zeitpunkt", cell: (row) => <When at={row.occurred_at} /> },
+          { header: "Zeitpunkt", cell: (row) => (row.occurred_at ? <When at={row.occurred_at} /> : UNKNOWN) },
           ...(me.role === "AUDITOR"
             ? []
             : [

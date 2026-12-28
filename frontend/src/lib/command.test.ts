@@ -27,6 +27,16 @@ describe("a command without an answer", () => {
     expect(prepare(step, "POST", "/demo/scenarios/MAIN/advance", { expected_step: 2 }).key).not.toBe(step.key);
   });
 
+  it("stays the same command while a relative period moves with the clock", () => {
+    const report = (from: string, format = "pdf") =>
+      [{ format, filters: { from } }, { format, filters: { period: "24h" } }] as const;
+    const asked = prepare(undefined, "POST", "/reports", ...report("2026-01-14T09:15:00.000Z"));
+    const again = prepare(asked, "POST", "/reports", ...report("2026-01-14T09:16:00.000Z"));
+    expect(again).toBe(asked);
+    expect(again.body).toEqual(report("2026-01-14T09:15:00.000Z")[0]);
+    expect(prepare(asked, "POST", "/reports", ...report("2026-01-14T09:15:00.000Z", "csv"))).not.toBe(asked);
+  });
+
   it("is told apart from a refusal", () => {
     expect(isDefinite(refusal(409))).toBe(true);
     expect(isDefinite(refusal(502))).toBe(false);

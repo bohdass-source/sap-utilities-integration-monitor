@@ -4,7 +4,7 @@
 late or repeated event cannot overwrite a newer state. The worker re-runs it whenever something changes.
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
@@ -174,7 +174,9 @@ def project(
     now: datetime,
     observed_until: datetime,
     policy_at: PolicyAt,
+    proven: Mapping[str, datetime] | None = None,
 ) -> ProcessView:
+    """``proven`` holds violations found earlier, by the request that waited. They need no new evidence."""
     ordered = sorted(events, key=lambda e: e.sort_key)
     if not ordered:
         raise ValueError("a process needs at least one observation")
@@ -184,7 +186,15 @@ def project(
         ordered = [replace(e, business_outcome=Out.UNKNOWN) if e.event_id in disputed else e for e in ordered]
     exchanges = _exchanges(ordered)
     folds = [
-        _fold_exchange(op_id, evs, ordered, now=now, observed_until=observed_until, policy_at=policy_at)
+        _fold_exchange(
+            op_id,
+            evs,
+            ordered,
+            now=now,
+            observed_until=observed_until,
+            policy_at=policy_at,
+            proven=proven or {},
+        )
         for (op_id, _), evs in exchanges.items()
     ]
     last = ordered[-1]
@@ -236,23 +246,56 @@ def _exchanges(ordered: Sequence[Obs]) -> dict[ExchangeKey, list[Obs]]:
 
 
 def _adopt_replies(grouped: dict[ExchangeKey, list[Obs]]) -> dict[ExchangeKey, list[Obs]]:
-    """A linked reply without a request in its own operation answers the only operation that asked.
+    """Find the request for a linked reply that has none in its own operation.
 
-    The partner may use its own operation id or none. With several askers the reply stays on its own.
+    The partner may use its own operation id or none. Such a reply answers the only request that was
+    delivered before it and is still without an answer. A later request cannot take it away again. If several
+    requests are open, the reply stays on its own.
     """
+    asking = [key for key, events in grouped.items() if any(e.step == key[1] for e in events)]
+    result = {key: list(grouped[key]) for key in grouped if key[1] is None or key in asking}
+    answered = {key for key in asking if any(_answers(e) for e in grouped[key])}
+    for origin, events in sorted(_orphans(grouped, result), key=lambda item: item[1][0].sort_key):
+        askers = [key for key in asking if key[1] == origin[1]]
+        waiting = [
+            key
+            for key in askers
+            if key not in answered and any(_delivered_before(e, key, events[0]) for e in grouped[key])
+        ]
+        target = waiting[0] if len(waiting) == 1 else askers[0] if len(askers) == 1 else origin
+        result.setdefault(target, []).extend(events)
+        if any(_answers(e) for e in events):
+            answered.add(target)
+    return {key: sorted(events, key=lambda e: e.sort_key) for key, events in result.items()}
 
-    def asks(key: ExchangeKey) -> bool:
-        return any(event.step == key[1] for event in grouped[key])
 
-    asking = [key for key in grouped if asks(key)]
-    result = {key: events for key, events in grouped.items() if key[1] is None or key in asking}
+def _orphans(
+    grouped: dict[ExchangeKey, list[Obs]], placed: Container[ExchangeKey]
+) -> list[tuple[ExchangeKey, list[Obs]]]:
+    """Replies without a request. What belongs to one operation or message of the partner stays together."""
+    units: dict[tuple[ExchangeKey, str], list[Obs]] = {}
     for key, events in grouped.items():
-        if key in result:
+        if key in placed:
             continue
-        askers = [other for other in asking if other[1] == key[1]]
-        target = askers[0] if len(askers) == 1 else key
-        result[target] = sorted([*result.get(target, []), *events], key=lambda e: e.sort_key)
-    return result
+        for event in events:
+            unit = "" if key[0] != NO_OPERATION else event.message_id or event.event_id
+            units.setdefault((key, unit), []).append(event)
+    return [(key, events) for (key, _), events in units.items()]
+
+
+def _answers(event: Obs) -> bool:
+    step = STEPS.get(event.step)
+    return (
+        step is not None
+        and step.kind is StepKind.REPLY
+        and (classify_failure(event, step) is not None or _has_content(event, step))
+    )
+
+
+def _delivered_before(event: Obs, key: ExchangeKey, reply: Obs) -> bool:
+    """A request that failed never reached the partner, so nobody can answer it."""
+    delivered = event.step == key[1] and classify_failure(event, STEPS.get(event.step)) is None
+    return delivered and event.occurred_at <= reply.occurred_at
 
 
 def _is_error(event: Obs) -> bool:
@@ -334,6 +377,7 @@ class _Progress:
     early: Obs | None = None  # an answer that was logged before the delivery of its request
     asked: bool = False
     asked_by: set[str] = field(default_factory=set)
+    answered: set[str] = field(default_factory=set)  # messages that had asked when the first answer came
 
     @property
     def wait(self) -> _Wait | None:
@@ -364,8 +408,11 @@ class _Progress:
             self.answers.append(event)
             self.receipt = None
             if self.wait is None:
+                if self.early is None:
+                    self.answered = set(self.asked_by)
                 self.early = event
             elif self.wait.reply is None:
+                self.answered = set(self.asked_by)
                 self.wait.reply = event
         elif event.technical_status is Tech.COMPLETED:
             self.receipt = event
@@ -376,7 +423,7 @@ class _Progress:
             self.successes.append(event)
 
     def _add_delivered_request(self, event: Obs) -> None:
-        repeated = event.message_id is not None and event.message_id in self.asked_by
+        repeated = event.message_id is not None and event.message_id in self.answered
         wait = self.wait
         if wait:
             # A repeated status of an answered request must not restart the wait; a corrected one must.
@@ -414,6 +461,7 @@ def _fold_exchange(
     now: datetime,
     observed_until: datetime,
     policy_at: PolicyAt,
+    proven: Mapping[str, datetime],
 ) -> _Fold:
     seen = _Progress()
     for event in events:
@@ -440,12 +488,13 @@ def _fold_exchange(
     deadlines = []
     for wait in seen.waits:
         policy = policy_at(wait.start.occurred_at)
-        deadline = evaluate_deadline(op_id, wait, now=now, observed_until=observed_until, policy=policy)
+        seen_until = max(observed_until, proven.get(wait.start.event_id, observed_until))
+        deadline = evaluate_deadline(op_id, wait, now=now, observed_until=seen_until, policy=policy)
         deadlines.append(deadline)
         code_missing = STEPS[wait.start.step].missing_reply_code
         if deadline.breached_at and code_missing:
             findings.append(
-                _overdue_finding(code_missing, wait, deadline, seen.answers, min(now, observed_until), policy)
+                _overdue_finding(code_missing, wait, deadline, seen.answers, min(now, seen_until), policy)
             )
 
     first, last = events[0], events[-1]

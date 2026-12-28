@@ -88,7 +88,9 @@ class _Correlator:
         self.message_keys: set[tuple[uuid.UUID, str]] = set()
         self.processes: dict[str, Process] = {}
         self.by_operation: dict[tuple[uuid.UUID, str], set[uuid.UUID]] = defaultdict(set)
+        # What follows from a correlation id is no evidence for it, so such links count nowhere below.
         self.by_correlation: dict[str, set[uuid.UUID]] = defaultdict(set)
+        self.by_hand: dict[str, set[uuid.UUID]] = defaultdict(set)  # known from manual links only
         self.partners: dict[str, uuid.UUID] = {}
         self.partners_of: dict[uuid.UUID, set[str]] = defaultdict(set)
 
@@ -131,36 +133,59 @@ class _Correlator:
         await self._sweep_pending(linked)
         self.session.add_all(self.links)
         await self.session.flush()
-        await self._withdraw_ambiguous()
+        await self._decide_again()
 
-    async def _withdraw_ambiguous(self) -> None:
-        """A correlation id that turns out to be shared never identified a process in the first place.
+    async def _decide_again(self) -> None:
+        """A link by correlation id alone is only as good as what is known about the id so far.
 
-        Without this step the result would depend on which of the processes was seen first.
+        The id may turn out to be shared, or the operation or the partners may show another process. The
+        decision is therefore repeated with every new fact, otherwise it would depend on the order of arrival.
         """
-        shared = [reference for reference, processes in self.by_correlation.items() if len(processes) > 1]
-        if not shared:
-            return
-        rows = await self.session.execute(
-            select(Observation, Link, Process.process_key)
-            .join(Link, Link.observation_id == Observation.id)
-            .join(Process, Process.id == Observation.process_id)
-            .where(
-                Observation.workspace_id == self.workspace.id,
-                Observation.correlation_id.in_(shared),
-                Observation.link_state == LinkState.LINKED,
-                Link.method == "CORRELATION_ID",
+        references = self.by_correlation.keys() | self.by_hand.keys()
+        rows = (
+            await self.session.execute(
+                select(Observation, Link, Process.process_key)
+                .join(Link, Link.observation_id == Observation.id)
+                .join(Process, Process.id == Observation.process_id)
+                .where(
+                    Observation.workspace_id == self.workspace.id,
+                    or_(Observation.correlation_id.in_(references), Observation.process_id.in_(self.touched)),
+                    Observation.link_state == LinkState.LINKED,
+                    Link.method == "CORRELATION_ID",
+                )
+                .order_by(Observation.occurred_at, Observation.event_id)
             )
-        )
-        for observation, link, process_key in rows.all():
+        ).all()
+        if not rows:
+            return
+        await self._load_candidates([observation for observation, _, _ in rows])
+        proven = await self._proven_operations([observation for observation, _, _ in rows])
+        for observation, link, process_key in rows:
             assert observation.process_id
+            method = "OPERATION_ID"
+            candidates = proven.get((observation.source_id, observation.operation_id or ""), set())
+            if not candidates:
+                method, candidates = "CORRELATION_ID", self._fitting(observation)
+            if candidates == {observation.process_id}:
+                link.method = method
+                continue
             self.touched.add(observation.process_id)
             if observation.message_id:
                 self.message_keys.add((observation.source_id, observation.message_id))
-            observation.process_id = None
             observation.version += 1
-            self._leave(observation, LinkState.AMBIGUOUS, "Die Referenz passt nun zu mehreren Vorgängen.")
-            await self.session.delete(link)
+            if len(candidates) == 1:
+                observation.process_id = link.process_id = next(iter(candidates))
+                link.method = method
+                self.touched.add(observation.process_id)
+            else:
+                observation.process_id = None
+                reason = (
+                    "Die Referenz passt nun zu mehreren Vorgängen."
+                    if candidates
+                    else "Die Partnerangaben widersprechen nun dem Vorgang."
+                )
+                self._leave(observation, LinkState.AMBIGUOUS, reason)
+                await self.session.delete(link)
             audit.record(
                 self.session,
                 self.workspace.id,
@@ -172,6 +197,28 @@ class _Correlator:
                 event_id=observation.event_id,
             )
         await self.session.flush()
+
+    async def _proven_operations(
+        self, observations: Sequence[Observation]
+    ) -> dict[tuple[uuid.UUID, str], set[uuid.UUID]]:
+        """Operations that the source or a person has assigned to a process, without any inference."""
+        operations = {o.operation_id for o in observations if o.operation_id}
+        rows = await self.session.execute(
+            select(Observation.source_id, Observation.operation_id, Observation.process_id)
+            .outerjoin(Link, Link.observation_id == Observation.id)
+            .where(
+                Observation.workspace_id == self.workspace.id,
+                Observation.link_state == LinkState.LINKED,
+                Observation.operation_id.in_(operations),
+                or_(Link.id.is_(None), Link.method == "MANUAL"),
+            )
+            .distinct()
+        )
+        proven: dict[tuple[uuid.UUID, str], set[uuid.UUID]] = defaultdict(set)
+        for source_id, operation_id, process_id in rows:
+            if operation_id and process_id:
+                proven[(source_id, operation_id)].add(process_id)
+        return proven
 
     async def _load_candidates(self, observations: Sequence[Observation]) -> None:
         refs = {o.process_ref for o in observations if o.process_ref}
@@ -186,7 +233,9 @@ class _Correlator:
                 Observation.operation_id,
                 Observation.correlation_id,
                 Observation.process_id,
+                Link.method,
             )
+            .outerjoin(Link, Link.observation_id == Observation.id)
             .where(
                 Observation.workspace_id == self.workspace.id,
                 Observation.link_state == LinkState.LINKED,
@@ -194,13 +243,18 @@ class _Correlator:
             )
             .distinct()
         )
-        for source_id, operation_id, correlation_id, process_id in linked:
+        for source_id, operation_id, correlation_id, process_id, method in linked:
             if process_id is not None:
-                self._remember(source_id, operation_id, correlation_id, process_id)
-        candidates = {process_id for ids in self.by_correlation.values() for process_id in ids}
+                self._remember(source_id, operation_id, correlation_id, process_id, method or "PROCESS_ID")
+        known = (*self.by_correlation.values(), *self.by_hand.values())
+        candidates = {process_id for ids in known for process_id in ids}
         named = await self.session.execute(
             select(Observation.process_id, Observation.sender_partner_key, Observation.receiver_partner_key)
-            .where(Observation.process_id.in_(candidates))
+            .outerjoin(Link, Link.observation_id == Observation.id)
+            .where(
+                Observation.process_id.in_(candidates),
+                or_(Link.id.is_(None), Link.method != "CORRELATION_ID"),
+            )
             .distinct()
         )
         for process_id, sender, receiver in named:
@@ -208,12 +262,26 @@ class _Correlator:
                 self.partners_of[process_id] |= {key for key in (sender, receiver) if key}
 
     def _remember(
-        self, source_id: uuid.UUID, operation: str | None, correlation: str | None, process_id: uuid.UUID
+        self,
+        source_id: uuid.UUID,
+        operation: str | None,
+        correlation: str | None,
+        process_id: uuid.UUID,
+        method: str,
     ) -> None:
         if operation:
             self.by_operation[(source_id, operation)].add(process_id)
-        if correlation:
-            self.by_correlation[correlation].add(process_id)
+        if correlation and method != "CORRELATION_ID":
+            (self.by_hand if method == "MANUAL" else self.by_correlation)[correlation].add(process_id)
+
+    def _fitting(self, o: Observation) -> set[uuid.UUID]:
+        """Processes with this correlation id whose partners do not contradict the message.
+
+        A person may assign a foreign message with the same id. That does not make the id a shared one.
+        """
+        reference = o.correlation_id or ""
+        known = self.by_correlation.get(reference) or self.by_hand.get(reference, set())
+        return {process_id for process_id in known if not self._other_partners(o, process_id)}
 
     def _try_link(self, o: Observation) -> bool:
         """Only business references decide. Similar times or texts never link anything."""
@@ -229,21 +297,16 @@ class _Correlator:
             return self._link(o, process.id, "PROCESS_ID")
         for method, candidates in (
             ("OPERATION_ID", self.by_operation.get((o.source_id, o.operation_id or ""), set())),
-            ("CORRELATION_ID", self.by_correlation.get(o.correlation_id or "", set())),
+            ("CORRELATION_ID", self._fitting(o)),
         ):
             if len(candidates) == 1:
-                process_id = next(iter(candidates))
-                if method == "CORRELATION_ID" and self._other_partners(o, process_id):
-                    return self._leave(
-                        o,
-                        LinkState.AMBIGUOUS,
-                        "Die Partnerangaben widersprechen dem Vorgang.",
-                    )
-                return self._link(o, process_id, method)
+                return self._link(o, next(iter(candidates)), method)
             if len(candidates) > 1:
                 return self._leave(
                     o, LinkState.AMBIGUOUS, f"Die Referenz passt zu {len(candidates)} Vorgängen."
                 )
+        if self.by_correlation.get(o.correlation_id or "") or self.by_hand.get(o.correlation_id or ""):
+            return self._leave(o, LinkState.AMBIGUOUS, "Die Partnerangaben widersprechen dem Vorgang.")
         if o.operation_id or o.correlation_id:
             return self._leave(o, LinkState.PENDING, "Zu der Referenz gibt es noch keinen Vorgang.")
         return self._leave(o, LinkState.AMBIGUOUS, "Die Meldung enthält keine auswertbare Referenz.")
@@ -262,8 +325,9 @@ class _Correlator:
 
     def _link(self, o: Observation, process_id: uuid.UUID, method: str) -> bool:
         o.process_id, o.link_state, o.link_reason = process_id, LinkState.LINKED, None
-        self._remember(o.source_id, o.operation_id, o.correlation_id, process_id)
-        self.partners_of[process_id] |= _partners(o)
+        self._remember(o.source_id, o.operation_id, o.correlation_id, process_id, method)
+        if method != "CORRELATION_ID":
+            self.partners_of[process_id] |= _partners(o)
         self.touched.add(process_id)
         if o.message_id:
             self.message_keys.add((o.source_id, o.message_id))
@@ -302,7 +366,10 @@ class _Correlator:
         return process
 
     async def _sweep_pending(self, fresh: Sequence[Observation]) -> None:
-        """Replies that arrived before their request get linked as soon as the request is known."""
+        """Replies that arrived before their request get linked as soon as the request is known.
+
+        An ambiguous one is looked at again, too: the request may name its operation or its partner.
+        """
         while True:
             linked = [o for o in fresh if o.link_state == LinkState.LINKED]
             refs = {o.process_ref for o in linked if o.process_ref}
@@ -313,7 +380,7 @@ class _Correlator:
                     select(Observation)
                     .where(
                         Observation.workspace_id == self.workspace.id,
-                        Observation.link_state == LinkState.PENDING,
+                        Observation.link_state.in_((LinkState.PENDING, LinkState.AMBIGUOUS)),
                         or_(
                             Observation.process_ref.in_(refs),
                             and_(
@@ -550,14 +617,13 @@ async def rebuild(session: AsyncSession, workspace: Workspace, process_ids: Iter
 
     for process in processes:
         process.observed_by = reply_sources.of(process, observations[process.id])
-        horizon = min(seen_until[source_id] for source_id in process.observed_by)
-        # What was proven once stays proven: a new backlog does not make an old breach doubtful again.
-        proven = [d.breached_at for d in deadlines[process.id] if d.breached_at]
         view = project(
             ProcessType(process.process_type),
             [to_obs(o) for o in observations[process.id]],
             now=now,
-            observed_until=max([horizon, *proven]),
+            observed_until=min(seen_until[source_id] for source_id in process.observed_by),
+            # What was proven once stays proven: a new backlog does not make an old breach doubtful again.
+            proven={d.start_event_id: d.breached_at for d in deadlines[process.id] if d.breached_at},
             policy_at=policy_at,
         )
         _apply_view(process, view)

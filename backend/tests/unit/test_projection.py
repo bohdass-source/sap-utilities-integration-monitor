@@ -416,3 +416,50 @@ def test_duration_is_elapsed_time_across_the_clock_change() -> None:
     now = datetime(2026, 3, 29, 1, 5, tzinfo=UTC)  # 03:05 CEST
     view = project(ProcessType.MALO_IDENT, [event], now=now, observed_until=now, policy_at=lambda _: Policy())
     assert view.deadlines[0].breached_at == now
+
+
+@pytest.mark.parametrize("first", [None, Tech.PROCESSING, Tech.RETRY])
+def test_correction_with_an_interim_status_is_monitored(first: Tech | None) -> None:
+    events = [
+        obs("E1", "STAMMDATEN_SUBMIT", 0, "S", message_id="M1"),
+        obs("E2", "STAMMDATEN_CONFIRM", 5, "S", message_id="R1", business_outcome=Out.REJECTED),
+        obs("E4", "STAMMDATEN_SUBMIT", 21, "S", message_id="M2"),
+    ]
+    if first:
+        events.append(obs("E3", "STAMMDATEN_SUBMIT", 20, "S", message_id="M2", technical_status=first))
+    view = run(events, kind=ProcessType.MASTER_DATA)
+    assert {d.start_event_id: d.state for d in view.deadlines} == {
+        "E1": DeadlineState.MET,
+        "E4": DeadlineState.BREACHED,
+    }
+    refusal = next(f for f in view.findings if f.code == "MASTER_DATA_REJECTED")
+    assert refusal.correction_event_id == "E4"
+    assert view.business_status == BusinessStatus.WAITING_FOR_REPLY
+
+
+@pytest.mark.parametrize("own", [("NB-1", "NB-2"), (None, None)])
+def test_later_request_does_not_take_a_reply_away(own: tuple[str | None, str | None]) -> None:
+    events = [
+        obs("E1", "STAMMDATEN_SUBMIT", 0, "OP1"),
+        obs("R1", "STAMMDATEN_CONFIRM", 5, own[0], business_outcome=Out.REJECTED),
+        obs("E2", "STAMMDATEN_SUBMIT", 30, "OP2"),
+        obs("R2", "STAMMDATEN_CONFIRM", 35, own[1], business_outcome=Out.ACCEPTED),
+    ]
+    for known in (2, 3, 4):
+        view = run(events[:known], now=35, kind=ProcessType.MASTER_DATA)
+        [refusal] = view.findings
+        assert (refusal.code, refusal.operation_id) == ("MASTER_DATA_REJECTED", "OP1")
+        assert view.deadlines[0].state == DeadlineState.MET
+    assert [d.state for d in view.deadlines] == [DeadlineState.MET, DeadlineState.MET]
+
+
+def test_reply_does_not_answer_a_request_that_never_arrived() -> None:
+    view = run(
+        [
+            obs("E1", "STAMMDATEN_SUBMIT", 0, "OP1", technical_status=Tech.FAILED, http_status=503),
+            obs("E2", "STAMMDATEN_SUBMIT", 10, "OP2"),
+            obs("R", "STAMMDATEN_CONFIRM", 15, "NB-1", business_outcome=Out.ACCEPTED),
+        ],
+        kind=ProcessType.MASTER_DATA,
+    )
+    assert [d.state for d in view.deadlines] == [DeadlineState.MET]

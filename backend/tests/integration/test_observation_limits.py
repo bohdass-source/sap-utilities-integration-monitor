@@ -16,7 +16,8 @@ from app.adapters.base import Page, RawItem
 from app.core.config import get_settings
 from app.persistence.db import transaction
 from app.persistence.models import Deadline, InboxEvent, Job, Observation, RejectedEntry, Source, Workspace
-from app.services import collector, jobs, processing, sources
+from app.services import collector, jobs, processing, rejected, sources
+from app.services.freshness import NEVER
 from app.workers import scheduler, worker
 from tests.integration.conftest import Feed, drain, incidents_of, process_of
 from tests.integration.test_reliability import client, count, push, request
@@ -411,3 +412,84 @@ async def test_worker_records_a_missing_observation_only_once(client: httpx.Asyn
     await push(client, feed, request(feed))
     await worker.run_until_idle()
     assert await count(Observation, feed.workspace_id) == 1
+
+
+@pytest.fixture
+async def import_lines(feed: Feed, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    monkeypatch.setattr(get_settings(), "import_dir", tmp_path)
+    await sources.create_source(feed.key, "file-01", "Datei", "TEST", "jsonl")
+
+    async def load(*lines: dict[str, Any] | str) -> None:
+        text = [v if isinstance(v, str) else json.dumps(v | {"source_id": "file-01"}) for v in lines]
+        (tmp_path / "events.jsonl").write_text("\n".join(text))
+        await sources.import_file(feed.key, "file-01", "events.jsonl")
+        await drain()
+
+    return load
+
+
+async def test_line_without_a_time_may_belong_to_the_oldest_request(feed: Feed, import_lines: Any) -> None:
+    later = request(feed, "EV-2", "09:40") | {"process_id": "P-2", "operation_id": "OP-2"}
+    await import_lines(request(feed, at="09:00"), "{ broken", later)
+    assert (await deadlines(feed))["EV-1"] == "OBSERVATION_GAP"
+    assert await incidents_of(feed.workspace_id) == []
+
+
+async def test_file_without_any_readable_line_still_counts(feed: Feed, import_lines: Any) -> None:
+    await import_lines("[" * 15_000)
+    async with transaction() as session:
+        [entry] = await session.scalars(
+            select(RejectedEntry).where(RejectedEntry.workspace_id == feed.workspace_id)
+        )
+    assert entry.occurred_at == NEVER
+    assert entry.error == "INVALID_JSON"
+
+
+async def test_same_line_of_the_next_export_is_a_new_entry(feed: Feed, import_lines: Any) -> None:
+    def day(hour: str, number: int) -> list[Any]:
+        own = {"process_id": f"P-{number}", "operation_id": f"OP-{number}", "correlation_id": f"C-{number}"}
+        broken = {"occurred_at": f"2026-01-15T{hour}:05:00Z", "number": number}
+        after = request(feed, f"N-{number}", f"{hour}:40") | {k: f"{v}-N" for k, v in own.items()}
+        return [request(feed, f"D-{number}", f"{hour}:00") | own, json.dumps(broken), after]
+
+    await import_lines(*day("08", 1))
+    assert await sources.acknowledge_rejected(feed.key, "file-01") == 1
+    await import_lines(*day("08", 1))  # the same content again stays checked
+    async with transaction() as session:
+        assert await rejected.open_references(session, (await _file(session, feed)).id) == set()
+    await import_lines(*day("10", 2))
+    assert (await deadlines(feed))["D-2"] == "OBSERVATION_GAP"
+
+
+async def _file(session: Any, feed: Feed) -> Source:
+    source = await session.scalar(
+        select(Source).where(Source.workspace_id == feed.workspace_id, Source.source_key == "file-01")
+    )
+    assert isinstance(source, Source)
+    return source
+
+
+async def test_entry_without_a_time_on_a_later_page_limits_the_whole_reading(
+    feed: Feed, pages: Script
+) -> None:
+    pages(
+        Page([RawItem(1, request(feed, at="11:30"))], next_cursor="2"),
+        Page([RawItem(2, {"event_id": "EV-R"})]),
+    )
+    await collector.collect(feed.source_id)
+    await drain()
+    assert await deadlines(feed) == {"EV-1": "OBSERVATION_GAP"}
+    assert await incidents_of(feed.workspace_id) == []
+
+
+async def test_proven_breach_says_nothing_about_another_wait(feed: Feed, pages: Script) -> None:
+    pages(Page([RawItem(1, request(feed, at="11:00"))]))
+    await collector.collect(feed.source_id)
+    await drain()
+    assert await deadlines(feed) == {"EV-1": "BREACHED"}
+    late = {"operation_id": "OP-0", "correlation_id": "C-0", "message_id": "M-0"}
+    unreadable = reply(feed, at="10:55", **late) | {"business_outcome": "CONFIRMED_V2"}
+    pages(Page([RawItem(2, request(feed, "EV-0", "10:50") | late), RawItem(3, unreadable)]))
+    await collector.collect(feed.source_id)
+    await drain()
+    assert await deadlines(feed) == {"EV-1": "BREACHED", "EV-0": "OBSERVATION_GAP"}

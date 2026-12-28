@@ -9,7 +9,7 @@ import { When } from "@/features/columns";
 import { List } from "@/features/list-page";
 import { apiUrl, type Schemas, useApi } from "@/lib/api";
 import { useCommand } from "@/lib/command";
-import { filterQuery } from "@/lib/filter-query";
+import { filterLink, filterQuery } from "@/lib/filter-query";
 import { countOf, formatDateTime, formatNumber } from "@/lib/format";
 import { incidentStatus, lookup, priority } from "@/lib/labels";
 import { useSession } from "@/lib/session";
@@ -53,7 +53,7 @@ export function Reports() {
     { keepPreviousData: false }, // the number of another filter would be wrong
   );
   const create = (format: "csv" | "pdf" | "xlsx") =>
-    void command.run("POST", "/reports", { format, filters: filter });
+    void command.run("POST", "/reports", { format, filters: filter }, { format, filters: filterLink(values) });
   return (
     <>
       <PageHeader

@@ -19,6 +19,7 @@ from app.persistence.db import transaction
 from app.persistence.models import Source, Workspace
 from app.services import audit, jobs, rejected
 from app.services.ingestion import Delivery, IngestResult, ingest
+from app.services.processing import lock_workspace
 
 CLI = audit.Actor("CLI", "SYSTEM")
 IMPORT_BATCH = 500
@@ -122,6 +123,7 @@ async def accept_rejected(
     reason: str,
 ) -> int:
     """Unreadable entries were checked by a person. Deadlines behind them can be judged again."""
+    await lock_workspace(session, workspace.id)
     number = await rejected.settle(session, source.id, references, actor.id)
     if number:
         audit.record(
@@ -154,13 +156,14 @@ async def import_file(
 
     async def flush(*, complete: bool = False) -> None:
         async with transaction() as session:
-            workspace = await find_workspace(session, workspace_key)
+            # The same order as in the worker, which would otherwise wait for this transaction and vice versa.
+            workspace = await lock_workspace(session, (await find_workspace(session, workspace_key)).id)
             source = await _find(session, workspace, source_key, "jsonl")
             for result in await ingest(session, workspace, source, batch):
                 totals[result] += 1
             source.last_attempt_at = workspace_now(workspace)
             if complete:
-                await _record_line_errors(session, source, path.name, errors, newest)
+                await _record_line_errors(session, source, path.name, errors)
                 if newest:
                     source.last_success_at = max(source.last_success_at or newest, newest)
                 await jobs.enqueue(session, workspace.id, jobs.EVALUATE, {}, dedupe_key="evaluate")
@@ -180,18 +183,18 @@ async def import_file(
 
 
 async def _record_line_errors(
-    session: AsyncSession, source: Source, file: str, errors: list[LineError], newest: datetime | None
+    session: AsyncSession, source: Source, file: str, errors: list[LineError]
 ) -> None:
+    # The digest tells the same line of the same file from the one in tomorrow's export of that name.
     refused = [
-        rejected.Rejected(f"{file}:{e.line}", f"{e.code} {e.detail}".strip(), e.reported_at) for e in errors
+        rejected.Rejected(f"{file}:{e.line}:{e.digest}", f"{e.code} {e.detail}".strip(), e.reported_at)
+        for e in errors
     ]
     # A corrected copy of the same file settles the lines that can be read now.
     known = {r for r in await rejected.open_references(session, source.id) if r.startswith(f"{file}:")}
     await rejected.settle(session, source.id, known - {r.reference for r in refused})
-    oldest = source.last_success_at or newest
-    if oldest:
-        for start in range(0, len(refused), IMPORT_BATCH):
-            await rejected.record(session, source, refused[start : start + IMPORT_BATCH], oldest=oldest)
+    for start in range(0, len(refused), IMPORT_BATCH):
+        await rejected.record(session, source, refused[start : start + IMPORT_BATCH])
 
 
 async def _find(

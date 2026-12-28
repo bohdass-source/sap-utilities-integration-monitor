@@ -1982,11 +1982,8 @@ export interface components {
             reference: string;
             /** Error */
             error: string;
-            /**
-             * Occurred At
-             * Format: date-time
-             */
-            occurred_at: string;
+            /** Occurred At */
+            occurred_at: string | null;
             /**
              * Recorded At
              * Format: date-time

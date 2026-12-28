@@ -1,6 +1,7 @@
 """Linking, episodes and deadlines must not depend on the order in which the facts arrive."""
 
 from datetime import UTC, datetime
+from itertools import permutations
 from typing import Any
 
 import httpx
@@ -82,7 +83,7 @@ async def link(feed: Feed, event_id: str, process_key: str) -> None:
     await drain()
 
 
-async def close_first(feed: Feed, now: datetime) -> None:
+async def close_first(feed: Feed, now: datetime, last: IncidentStatus = IncidentStatus.CLOSED) -> None:
     stored = (await incidents_of(feed.workspace_id))[0]
     async with transaction() as session:
         incident = await incidents.lock_for_update(session, feed.workspace_id, stored.id, stored.version)
@@ -96,6 +97,8 @@ async def close_first(feed: Feed, now: datetime) -> None:
                 now=now,
                 reason="Die Ursache ist nachweislich behoben.",
             )
+            if target is last:
+                break
 
 
 def switch_case(feed: Feed, key: str, minute: int) -> list[dict[str, Any]]:
@@ -278,3 +281,76 @@ async def test_real_logs_never_share_a_workspace_with_the_simulation(
             select(Source.id).join(Workspace).where(Workspace.key == key, Source.source_key == "cpi-01")
         )
         assert await session.scalar(statement) is None
+
+
+LF, NB, MSB = "LF-001", "NB-001", "MSB-001"
+
+
+def between(sender: str, receiver: str) -> dict[str, str]:
+    return {"sender_partner_id": sender, "receiver_partner_id": receiver}
+
+
+@pytest.mark.parametrize("proof", ["operation", "partners"])
+async def test_every_order_of_arrival_leads_to_the_same_links(client: httpx.AsyncClient, proof: str) -> None:
+    """Two processes share a correlation id. Either the operation or the partners tell whose reply it is."""
+    outcomes = set()
+    for order in permutations(range(4)):
+        feed = await new_feed(at(9, 13))
+        request, response, submit = switch_case(feed, "P-A", 2)
+        reply: dict[str, Any] = {"business_outcome": "ACCEPTED", "correlation_id": "SHARED"}
+        other = switch_case(feed, "P-B", 1)
+        if proof == "operation":
+            reply["operation_id"] = submit["operation_id"]
+        else:
+            # The identification runs with another partner, so the grid operator is new to the process.
+            request, response = request | between(LF, MSB), response | between(MSB, LF)
+            submit |= between(LF, NB)
+            reply |= between(NB, LF)
+            other = [event | between("LF-015", "NB-009") for event in other]
+        batches = [
+            [request, response],
+            [submit],
+            [feed.event("R", "LIEFERBEGINN_CONFIRM", "09:12", **reply)],
+            other,
+        ]
+        for position in order:
+            await send(client, feed, *batches[position])
+        ours, theirs = [await process_of(feed.workspace_id, key) for key in ("P-A", "P-B")]
+        outcomes.add(((await link_states(feed))["R"], ours.business_status, theirs.business_status))
+        assert await incidents_of(feed.workspace_id) == [], order
+    assert outcomes == {("LINKED", "COMPLETED", "WAITING_FOR_REPLY")}
+
+
+async def test_manual_link_of_a_foreign_message_does_not_harm_a_finished_process(
+    client: httpx.AsyncClient, feed: Feed
+) -> None:
+    await clock(feed, at(9, 40))
+    reply = {"business_outcome": "ACCEPTED", "correlation_id": "SHARED"}
+    ours = [event | between(LF, NB) for event in switch_case(feed, "P-A", 2)]
+    confirmation = feed.event("OK", "LIEFERBEGINN_CONFIRM", "09:12", **reply, **between(NB, LF))
+    foreign = feed.event("R", "LIEFERBEGINN_CONFIRM", "09:13", **reply, **between("NB-009", "LF-015"))
+    theirs = [
+        e | between("LF-015", "NB-009") | {"correlation_id": "OWN"} for e in switch_case(feed, "P-Z", 3)
+    ]
+    await send(client, feed, *ours, confirmation, *theirs, foreign)
+    assert (await link_states(feed))["R"] == "AMBIGUOUS"
+    await link(feed, "R", "P-Z")
+    assert (await link_states(feed))["OK"] == "LINKED"
+    for key in ("P-A", "P-Z"):
+        assert (await process_of(feed.workspace_id, key)).business_status == "COMPLETED"
+
+
+async def test_late_request_does_not_report_a_decided_refusal_again(
+    client: httpx.AsyncClient, feed: Feed
+) -> None:
+    request, response, submit = switch_case(feed, "P-A", 40)
+    await clock(feed, at(9, 58))
+    rejection = feed.event(
+        "R", "LIEFERBEGINN_CONFIRM", "09:46", process_id="P-A", business_outcome="REJECTED"
+    )
+    await send(client, feed, request, response, rejection)
+    await close_first(feed, at(9, 58), IncidentStatus.RESOLVED)
+    await send(client, feed, submit)
+    [incident] = await incidents_of(feed.workspace_id)
+    assert (incident.status, incident.operation_id) == ("RESOLVED", submit["operation_id"])
+    assert await count(Notification, feed.workspace_id) == 1

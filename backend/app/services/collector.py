@@ -186,8 +186,7 @@ async def _store_page(
                 readable_again.append(rejected.reference_of(item.position, item.payload))
         await ingest(session, workspace, source, deliveries)
         result.items, result.invalid = len(deliveries), len(refused)
-        first_seen = min((d.event.occurred_at for d in deliveries), default=workspace_now(workspace))
-        await rejected.record(session, source, refused, oldest=source.last_success_at or first_seen)
+        await rejected.record(session, source, refused)
         await rejected.settle(session, source_id, unreadable.intersection(readable_again))
         checkpoint = await session.scalar(
             select(Checkpoint).where(Checkpoint.source_id == source_id).with_for_update()

@@ -12,11 +12,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import DateTime, cast, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.persistence.models import RejectedEntry, Source
+from app.persistence.models import InboxEvent, RejectedEntry, Source
+from app.services.freshness import NEVER
 
 
 @dataclass(frozen=True)
@@ -32,12 +33,11 @@ def reference_of(position: int, payload: dict[str, Any]) -> str:
     return f"{position}:{digest[:12]}"
 
 
-async def record(
-    session: AsyncSession, source: Source, entries: Sequence[Rejected], *, oldest: datetime
-) -> None:
-    """``oldest`` stands in for the business time if the entry does not report a usable one."""
+async def record(session: AsyncSession, source: Source, entries: Sequence[Rejected]) -> None:
+    """An entry without a usable time can stand for anything after the last complete reading."""
     if not entries:
         return
+    oldest = source.last_success_at or await _oldest_event(session, source) or NEVER
     await session.execute(
         insert(RejectedEntry)
         .values(
@@ -55,6 +55,12 @@ async def record(
         )
         .on_conflict_do_nothing()
     )
+
+
+async def _oldest_event(session: AsyncSession, source: Source) -> datetime | None:
+    """Until the first reading is complete, the entry may belong to any event read so far."""
+    time = cast(InboxEvent.payload["occurred_at"].astext, DateTime(timezone=True))
+    return await session.scalar(select(func.min(time)).where(InboxEvent.source_id == source.id))
 
 
 async def open_references(session: AsyncSession, source_id: uuid.UUID) -> set[str]:

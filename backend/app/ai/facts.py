@@ -195,8 +195,10 @@ async def _deadline(session: AsyncSession, incident: Incident) -> Deadline | Non
     newest = Deadline.started_at.desc()
     starts = [key.removeprefix("deadline:") for key in incident.occurrence_ids if key.startswith("deadline:")]
     if starts:
+        # An incident can cover several waits. A proven violation outweighs a later wait that went well.
+        proven = Deadline.breached_at.is_not(None).desc()
         return await session.scalar(
-            of_operation.where(Deadline.start_event_id.in_(starts)).order_by(newest).limit(1)
+            of_operation.where(Deadline.start_event_id.in_(starts)).order_by(proven, newest).limit(1)
         )
     answered = func.coalesce(Deadline.reply_event_id == incident.recovery_event_id, False).desc()
     return await session.scalar(

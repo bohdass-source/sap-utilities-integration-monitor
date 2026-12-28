@@ -169,17 +169,21 @@ async def reconcile_process(
     decision itself if no recovery was observed. Anything older is a late report of the facts decided on.
     """
     replay = workspace.clock_mode == "demo"
-    seen: set[str] = set()
-    for finding in view.findings:
-        key = f"process:{process.process_key}:{finding.operation_id}:{finding.code}"
-        seen.add(key)
+    keys = [f"process:{process.process_key}:{f.operation_id}:{f.code}" for f in view.findings]
+    current = set(keys)
+    for key, finding in zip(keys, view.findings, strict=True):
         episodes = sorted((i for i in incidents if i.aggregation_key == key), key=lambda i: i.episode_no)
-        if not episodes and (moved := _under_other_operation(incidents, finding)):
-            moved.aggregation_key, moved.operation_id = key, finding.operation_id
-            moved.version += 1
-            add_event(session, moved, "OPERATION_ASSIGNED", now, comment=f"Schritt: {finding.operation_id}")
-            episodes = [moved]
-        known = {occurrence for episode in episodes for occurrence in episode.occurrence_ids}
+        if not episodes:
+            episodes = [
+                i for i in _under_other_operation(incidents, finding) if i.aggregation_key not in current
+            ]
+            for moved in episodes:
+                moved.aggregation_key, moved.operation_id = key, finding.operation_id
+                moved.version += 1
+                comment = f"Schritt: {finding.operation_id}"
+                add_event(session, moved, "OPERATION_ASSIGNED", now, comment=comment)
+        # Also under another operation: a fact that was reported once is not reported a second time.
+        known = {o for i in incidents if i.rule_code == finding.code for o in i.occurrence_ids}
         for occurrence in finding.occurrences:
             if occurrence.key in known:
                 continue
@@ -211,7 +215,7 @@ async def reconcile_process(
             await _refresh_episode(session, episodes[-1], finding, now, replay)
 
     for incident in incidents:
-        orphaned = incident.aggregation_key.startswith("process:") and incident.aggregation_key not in seen
+        orphaned = incident.aggregation_key.startswith("process:") and incident.aggregation_key not in current
         if orphaned and is_active(incident) and incident.recovered_at is None:
             incident.recovered_at = now
             incident.recovery_note = _revision_note(incident, view)
@@ -228,17 +232,14 @@ async def reconcile_process(
             )
 
 
-def _under_other_operation(incidents: Sequence[Incident], finding: Finding) -> Incident | None:
-    """The same occurrences, reported before it was known which operation they belong to."""
+def _under_other_operation(incidents: Sequence[Incident], finding: Finding) -> list[Incident]:
+    """All episodes with the same occurrences, reported before their operation was known, oldest first."""
     keys = {occurrence.key for occurrence in finding.occurrences}
-    return next(
-        (
-            i
-            for i in incidents
-            if i.rule_code == finding.code and is_active(i) and keys.intersection(i.occurrence_ids)
-        ),
+    source = next(
+        (i.aggregation_key for i in incidents if i.rule_code == finding.code and keys & {*i.occurrence_ids}),
         None,
     )
+    return sorted((i for i in incidents if i.aggregation_key == source), key=lambda i: i.episode_no)
 
 
 def _revision_note(incident: Incident, view: ProcessView) -> str:

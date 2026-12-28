@@ -8443,8 +8443,15 @@
       "title": "Error"
      },
      "occurred_at": {
-      "type": "string",
-      "format": "date-time",
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Occurred At"
      },
      "recorded_at": {

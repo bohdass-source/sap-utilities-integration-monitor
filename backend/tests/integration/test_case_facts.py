@@ -278,3 +278,17 @@ def test_server_errors_use_the_same_log_format() -> None:
         assert server.propagate
     finally:
         root.handlers[:], root.level = before
+
+
+async def test_answered_repetition_does_not_hide_the_proven_violation(
+    client: httpx.AsyncClient, feed: Feed
+) -> None:
+    failed = request(feed, "E2", "11:31") | {"technical_status": "FAILED", "http_status": 503}
+    await deliver(client, feed, request(feed, "E1", "11:00"), failed, request(feed, "E3", "11:32"))
+    in_time = reply(feed, "R", "11:40")
+    await deliver(client, feed, in_time)
+    incident, case = (await cases(feed))["REPLY_MISSING_IDENT"]
+    assert {"deadline:E1", "deadline:E3"} <= set(incident.occurrence_ids)
+    text = " ".join(case.facts)
+    assert "fristgerecht" not in text
+    assert "15.01.2026, 12:15 Uhr abgelaufen" in text

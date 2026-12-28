@@ -30,7 +30,16 @@ type Name =
 const fromLabels = (labels: Record<string, Label>): [string, string][] =>
   Object.entries(labels).map(([code, label]) => [code, label.text]);
 
-export function FilterBar({ fields, searchHint }: { fields: Name[]; searchHint?: string }) {
+/** ``complete``: the list knows no other filter than these fields, so any other one in the address has no effect. */
+export function FilterBar({
+  fields,
+  searchHint,
+  complete = false,
+}: {
+  fields: Name[];
+  searchHint?: string;
+  complete?: boolean;
+}) {
   const { values, set } = useUrlState();
   const { data: meta } = useApi<Schemas["MetaOut"]>("/meta", {}, { revalidateOnFocus: false });
   const refs = (items: Schemas["Ref"][] | undefined): [string, string][] =>
@@ -65,12 +74,12 @@ export function FilterBar({ fields, searchHint }: { fields: Name[]; searchHint?:
     code: { label: "Fehlerart", key: "code", options: (meta?.rules ?? []).map((r) => [r.key, r.name]) },
   };
   const [resets, setResets] = useState(0);
-  const active = [...API_KEYS, "period"].some((key) => values[key]);
   const shown = new Set(
     fields.flatMap((name) => (name === "period" ? ["from", "to", "period"] : [selects[name]?.key ?? name])),
   );
+  const acting = [...API_KEYS, "period"].filter((key) => values[key] && (shown.has(key) || !complete));
   // A link from another view can carry a filter that has no field here. It must not act unseen.
-  const hidden = [...API_KEYS, "period"].filter((key) => values[key] && !shown.has(key));
+  const hidden = acting.filter((key) => !shown.has(key));
   const describe = (key: string): string => {
     const value = values[key] ?? "";
     if (key === "period") return PRESETS.find(([name]) => name === value)?.[1] ?? value;
@@ -120,7 +129,7 @@ export function FilterBar({ fields, searchHint }: { fields: Name[]; searchHint?:
           {describe(key)}
         </Button>
       ))}
-      {active && (
+      {acting.length > 0 && (
         <Button
           variant="quiet"
           className="justify-self-start"
@@ -161,7 +170,7 @@ function Search({ hint }: { hint?: string }) {
 
 function Period() {
   const { values, set } = useUrlState();
-  const [incomplete, setIncomplete] = useState<string>();
+  const [incomplete, setIncomplete] = useState<string[]>([]);
   const [custom, setCustom] = useState(false);
   const preset = PRESETS.find(([key]) => key === values.period);
   const selected = custom ? "custom" : preset ? preset[0] : values.from || values.to ? "custom" : "";
@@ -174,7 +183,7 @@ function Period() {
             value={selected}
             onChange={(event) => {
               setCustom(event.target.value === "custom");
-              setIncomplete(undefined);
+              setIncomplete([]);
               if (event.target.value === "custom") return set({ period: null, page: null });
               set({ period: event.target.value, from: null, to: null, page: null });
             }}
@@ -194,7 +203,7 @@ function Period() {
           <Field
             key={key}
             label={key === "from" ? "Von (einschließlich)" : "Bis (ausschließlich)"}
-            error={incomplete === key ? "Bitte geben Sie ein vollständiges, gültiges Datum ein." : null}
+            error={incomplete.includes(key) ? "Bitte geben Sie ein vollständiges, gültiges Datum ein." : null}
           >
             {(props) => (
               <input
@@ -206,8 +215,9 @@ function Period() {
                   setCustom(true);
                   const field = event.currentTarget;
                   // An empty value with badInput is a half-typed or impossible date, not a removed bound.
-                  const partial = field.validity.badInput;
-                  setIncomplete(partial ? key : undefined);
+                  // So is a year that is still being typed, such as 0002.
+                  const partial = field.validity.badInput || field.value.startsWith("0");
+                  setIncomplete((keys) => [...keys.filter((other) => other !== key), ...(partial ? [key] : [])]);
                   if (!partial) set({ [key]: fromBerlinInput(field.value), page: null });
                 }}
               />

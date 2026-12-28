@@ -1,8 +1,9 @@
 """Import of local synthetic JSON lines. Files are read only from the configured import folder."""
 
+import hashlib
 import json
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -18,6 +19,7 @@ class LineError:
     code: str
     detail: str = ""
     reported_at: datetime | None = None
+    digest: str = ""  # identifies the content without keeping anything of it
 
 
 class ImportRejected(RuntimeError):
@@ -45,13 +47,18 @@ def read_lines(path: Path, source_key: str) -> Iterator[tuple[int, EventIn | Lin
         while raw := file.readline(limit + 1):
             number += 1
             if len(raw) > limit:
+                content = hashlib.sha256(raw)
                 while raw and not raw.endswith(b"\n"):
                     raw = file.readline(limit + 1)
-                yield number, LineError(number, "LINE_TOO_LONG")
+                    content.update(raw)
+                yield number, LineError(number, "LINE_TOO_LONG", digest=content.hexdigest()[:12])
                 continue
             if not raw.strip():
                 continue
-            yield number, _parse(number, raw, source_key)
+            item = _parse(number, raw, source_key)
+            if isinstance(item, LineError):
+                item = replace(item, digest=hashlib.sha256(raw).hexdigest()[:12])
+            yield number, item
 
 
 def _parse(number: int, raw: bytes, source_key: str) -> EventIn | LineError:
@@ -60,7 +67,7 @@ def _parse(number: int, raw: bytes, source_key: str) -> EventIn | LineError:
     except ValidationError as error:
         try:
             payload = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):  # also thousands of nested brackets
             return LineError(number, "INVALID_JSON")
         return LineError(number, "INVALID_EVENT", describe(error), reported_time(payload))
     if event.source_id != source_key:

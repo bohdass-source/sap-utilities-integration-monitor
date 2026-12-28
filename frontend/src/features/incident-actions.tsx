@@ -87,14 +87,9 @@ export function IncidentActions({ detail }: { detail: Detail }) {
         )}
       </div>
 
-      <AssignDialog
-        key={seen.incident.version}
-        detail={seen}
-        open={open === "assign"}
-        close={close}
-        submit={submit}
-        command={command}
-      />
+      <Dialog title="Störung zuweisen" open={open === "assign"} onClose={close}>
+        <AssignForm detail={seen} close={close} submit={submit} command={command} />
+      </Dialog>
       <TextDialog
         title="Kommentar hinzufügen"
         label="Kommentar"
@@ -190,60 +185,66 @@ function guidance(detail: Detail): string {
   }
 }
 
-function AssignDialog({
+/** Lives only while the dialog is open, so that a cancelled choice is forgotten. */
+function AssignForm({
   detail,
-  open,
   close,
   submit,
   command,
 }: {
   detail: Detail;
-  open: boolean;
   close: () => void;
   submit: (path: string, body: object) => Promise<void>;
   command: Command;
 }) {
-  const { data: meta } = useApi<Schemas["MetaOut"]>(open ? "/meta" : null);
+  const { data: meta } = useApi<Schemas["MetaOut"]>("/meta");
   const { me } = useSession();
   const { assignee, assignee_id: assigned } = detail.incident;
   const gone = assigned && !detail.assignees.some((person) => person.id === assigned);
-  const [team, setTeam] = useState(detail.incident.owner_team);
+  // A field that nobody touched follows the server, also after a conflict. A choice of the person stays.
+  const [chosenTeam, setTeam] = useState<string>();
+  const [chosenPerson, setPerson] = useState<string>();
+  const team = chosenTeam ?? detail.incident.owner_team;
   // People of a business team see only the incidents of their team, so nobody else can hand them one.
   const people = detail.assignees.filter((person) => person.role !== "FACHBEREICH" || person.team === team);
+  const wanted = chosenPerson ?? (gone ? "" : (assigned ?? me.user_id));
+  const person = people.some(({ id }) => id === wanted) ? wanted : "";
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void submit("assign", { team: form.get("team"), assignee_id: form.get("assignee") || null });
+    void submit("assign", { team, assignee_id: person || null });
   };
   return (
-    <Dialog title="Störung zuweisen" open={open} onClose={close}>
-      <form onSubmit={onSubmit} className="space-y-3">
-        <Field label="Team">
-          {(props) => (
-            <select {...props} name="team" value={team} onChange={(event) => setTeam(event.target.value)}>
-              {(meta?.teams ?? [detail.incident.owner_team]).map((team) => (
-                <option key={team}>{team}</option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label="Person">
-          {(props) => (
-            <select {...props} name="assignee" defaultValue={gone ? "" : (assigned ?? me.user_id)}>
-              <option value="">
-                {gone ? `Nur dem Team zuweisen (${assignee} ist nicht mehr verfügbar)` : "Nur dem Team zuweisen"}
+    <form onSubmit={onSubmit} className="space-y-3">
+      {isConflict(command) && (
+        <Notice>
+          Gespeichert ist jetzt: {detail.incident.owner_team}, {assignee ?? "keine Person"}.
+        </Notice>
+      )}
+      <Field label="Team">
+        {(props) => (
+          <select {...props} name="team" value={team} onChange={(event) => setTeam(event.target.value)}>
+            {(meta?.teams ?? [detail.incident.owner_team]).map((team) => (
+              <option key={team}>{team}</option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Person">
+        {(props) => (
+          <select {...props} name="assignee" value={person} onChange={(event) => setPerson(event.target.value)}>
+            <option value="">
+              {gone ? `Nur dem Team zuweisen (${assignee} ist nicht mehr verfügbar)` : "Nur dem Team zuweisen"}
+            </option>
+            {people.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.name}, {person.team ?? roles[person.role]}
               </option>
-              {people.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name}, {person.team ?? roles[person.role]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Footer close={close} command={command} button="Zuweisung speichern" />
-      </form>
-    </Dialog>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Footer close={close} command={command} button="Zuweisung speichern" />
+    </form>
   );
 }
 
@@ -308,12 +309,13 @@ function TextDialog({
   );
 }
 
+const isConflict = ({ error }: Command): boolean => error instanceof ApiError && error.code === "VERSION_CONFLICT";
+
 function Footer({ close, command, button }: { close: () => void; command: Command; button: string }) {
-  const conflict = command.error instanceof ApiError && command.error.code === "VERSION_CONFLICT";
   return (
     <>
       {command.error !== undefined && <ErrorNotice error={command.error} />}
-      {conflict && <Notice>Die Ansicht ist jetzt aktuell. Prüfen Sie den Stand und speichern Sie erneut.</Notice>}
+      {isConflict(command) && <Notice>Die Ansicht ist jetzt aktuell. Prüfen Sie den Stand und speichern Sie erneut.</Notice>}
       <div className="flex justify-end gap-2">
         <Button onClick={close}>Abbrechen</Button>
         <Button type="submit" variant="primary" busy={command.busy}>

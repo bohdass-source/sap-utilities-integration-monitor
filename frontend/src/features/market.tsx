@@ -98,7 +98,7 @@ function Unlinked() {
   };
   return (
     <>
-      <FilterBar fields={["period"]} />
+      <FilterBar fields={["period"]} complete />
       <List<Observation>
         path="/observations/unlinked"
         caption="Nicht zugeordnete Meldungen"

@@ -1,5 +1,6 @@
 """Safeguards that no other test notices when somebody removes them."""
 
+import asyncio
 import csv
 import io
 import subprocess
@@ -24,7 +25,7 @@ from app.persistence.db import transaction
 from app.persistence.models import Job, Membership, RejectedEntry, Session, User
 from app.reports import labels
 from app.reports.build import stamp
-from app.services import collector, jobs
+from app.services import collector, jobs, processing
 from tests.integration.conftest import Client, Feed, Login, Seed, drain
 from tests.integration.test_observation_limits import Script, deadlines, pages, reply
 from tests.integration.test_reliability import client, push, request
@@ -210,3 +211,23 @@ def test_setup_asks_for_a_demo_password_only_in_demo_mode(tmp_path: Path, demo: 
     result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=False)
     assert result.returncode == code, result.stdout
     assert (tmp_path / ".env").read_text(encoding="utf-8") == present
+
+
+async def test_acknowledging_does_not_block_the_worker_and_vice_versa(
+    feed: Feed, login: Login, pages: Script
+) -> None:
+    await member(feed, "support", "IT_SUPPORT")
+    pages(Page([RawItem(1, request(feed, at="11:30")), RawItem(2, {"event_id": "EV-R"})]))
+    await collector.collect(feed.source_id)
+    await drain()
+    support = await login("support", feed.key)
+    [entry] = (await support.ok("/interfaces"))["rejected"]
+    path = f"/rejected/{entry['id']}/acknowledge"
+    async with transaction() as session:  # what a worker does with a batch that opens an incident
+        workspace = await processing.lock_workspace(session, feed.workspace_id)
+        workspace.incident_seq += 1
+        await session.flush()
+        command = asyncio.create_task(support.command("POST", path, {"reason": "Im Quellsystem geprüft"}))
+        await asyncio.sleep(0.4)
+        await jobs.enqueue(session, feed.workspace_id, jobs.EVALUATE, {}, dedupe_key="evaluate")
+    assert (await command).status_code == 200

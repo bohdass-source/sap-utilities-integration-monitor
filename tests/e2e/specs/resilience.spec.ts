@@ -6,6 +6,7 @@ interface Item {
   incident_key: string;
   process_id: string | null;
   owner_team: string;
+  assignee_id?: string | null;
   status: string;
   version: number;
 }
@@ -117,6 +118,42 @@ test("an open dialog does not overwrite the decision of a colleague", async ({ p
   await other.context().close();
 });
 
+test("a choice in the dialog survives a conflict and ends with the dialog", async ({ page, browser }) => {
+  await signIn(page, "support", work());
+  const incident = await anyCase(page, 3);
+  await page.goto(`/stoerungen/${incident.incident_key}`);
+  await live(page);
+  const dialog = page.getByRole("dialog");
+  const team = dialog.getByLabel("Team");
+  const person = dialog.getByLabel("Person");
+  const choice = incident.owner_team === "IT-Betrieb" ? "Integrationsteam" : "IT-Betrieb";
+
+  await page.getByRole("button", { name: "Zuweisen" }).click();
+  await team.selectOption(choice);
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await page.getByRole("button", { name: "Zuweisen" }).click();
+  await expect(team).toHaveValue(incident.owner_team);
+
+  await team.selectOption(choice);
+  const consultant = await person.locator("option", { hasText: "SAP-Beratung" }).first().getAttribute("value");
+  await person.selectOption(consultant);
+  const other = await (await browser.newContext()).newPage();
+  const csrf = await signIn(other, "beratung", work());
+  const path = `/incidents/${incident.incident_key}`;
+  const comment = { text: "Rückfrage gestellt", expected_version: incident.version };
+  expect((await command(other, csrf, `${path}/comments`, comment)).status()).toBe(200);
+
+  await dialog.getByRole("button", { name: "Zuweisung speichern" }).click();
+  await expect(dialog).toContainText(`Gespeichert ist jetzt: ${incident.owner_team}`);
+  await expect(team).toHaveValue(choice);
+  await expect(person).toHaveValue(consultant ?? "");
+  await dialog.getByRole("button", { name: "Zuweisung speichern" }).click();
+  await expect(dialog).toBeHidden();
+  const after = await api<Detail>(other, path);
+  expect([after.incident.owner_team, after.incident.assignee_id]).toEqual([choice, consultant]);
+  await other.context().close();
+});
+
 test("a command whose answer was lost takes effect only once", async ({ page }) => {
   await signIn(page, "support", work());
   const incident = await anyCase(page, 2);
@@ -175,6 +212,23 @@ test("filters show exactly what is applied", async ({ page }) => {
   await page.getByRole("button", { name: "Filter entfernen: Team: Marktkommunikation" }).click();
   await expect(page).not.toHaveURL(/team=/);
   await expect(total).not.toHaveText(limited ?? "");
+
+  // A list that does not know a filter must not claim to use it.
+  await page.goto("/marktkommunikation?ansicht=offen&sender=LF");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Marktkommunikation");
+  await expect(page.getByTestId("total")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Filter/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Vorgänge" }).click();
+  await expect(page.getByLabel("Absender")).toHaveValue("LF");
+
+  await page.goto("/stoerungen?from=2026-01-15T08:00:00.000Z");
+  const start = page.getByLabel("Von (einschließlich)");
+  await start.focus();
+  await page.keyboard.press("Backspace"); // the first part of the date is missing now
+  await expect(page.getByText("vollständiges, gültiges Datum")).toBeVisible();
+  await page.getByLabel("Bis (ausschließlich)").fill("2026-01-15T11:00");
+  await expect(page).toHaveURL(/to=/);
+  await expect(page.getByText("vollständiges, gültiges Datum")).toBeVisible();
 
   await page.goto("/stoerungen?from=gestern");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Störungsmanagement");

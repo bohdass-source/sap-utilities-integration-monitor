@@ -124,24 +124,45 @@ def payload_hash(event: EventIn) -> str:
     return hashlib.sha256(body.encode()).hexdigest()
 
 
+_DATE = (
+    r"\d{1,2}([ .-])\d{1,2}\1(?:19|20)\d\d|(?:19|20)\d\d([ .-]?)(?:0[1-9]|1[0-2])\2(?:0[1-9]|[12]\d|3[01])"
+)
+_OCTET = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
+_IP = rf"{_OCTET}(?:\.{_OCTET}){{3}}(?![\d.])"
 _REDACTIONS = (
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [entfernt]"),
     (
-        # Also JSON ("access_token": "...") and form fields (client_secret=...&).
+        # Also JSON ("access_token": "..."), even inside a string, and form fields (client_secret=...).
+        # Without quotes nobody knows which character ends a secret, so everything up to the next space goes.
         re.compile(
-            r"(?i)([\w-]*(?:password|passwort|kennwort|token|secret|api[_-]?key|authorization))[\"']?"
-            r"\s*[=:]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;}&]+)"
+            r"(?i)([\w-]*(?:password|passwort|kennwort|token|secret|api[_-]?key|authorization))(?:\\*[\"'])?"
+            r"\s*[=:]\s*"
+            r"(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|\\+([\"']).*?\\+\2|\S+)"
         ),
         r"\1=[entfernt]",
     ),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[E-Mail entfernt]"),
-    # People write identifiers in groups, so separators between the characters do not protect them.
-    (re.compile(r"(?i)(?<![A-Z0-9])DE(?:[ .-]?[0-9A-Z]){31}(?![A-Z0-9])"), "[MeLo-ID entfernt]"),
+    # People write identifiers in groups. The digits at the start tell a MeLo-ID from ordinary words, because
+    # "der", "den" or "des" and the text behind them look the same if spaces do not count.
+    (
+        re.compile(
+            r"(?i)(?<![A-Z0-9])DE"
+            r"(?:(?=[A-Z]*\d)[0-9A-Z]{31}|(?:[ .-]?\d){11}(?:[ .-]?[0-9A-Z]){20})(?![A-Z0-9])"
+        ),
+        "[MeLo-ID entfernt]",
+    ),
     (re.compile(r"(?i)(?<![A-Z0-9])DE\d{2}(?: ?\d){18}(?!\d)"), "[IBAN entfernt]"),
     (re.compile(r"(?i)(?<![A-Z0-9])\d[A-Z]{3}\d{10}(?!\d)"), "[Zählernummer entfernt]"),
     (re.compile(r"(?<![\w+])(?:\+|00)[1-9]\d{0,2}(?:[ /()-]{0,2}\d){7,12}(?!\d)"), "[Telefon entfernt]"),
     (re.compile(r"(?<![\w.:-])0[1-9]\d{1,4}(?: ?[/-] ?| )\d(?:[ -]?\d){3,9}(?!\d)"), "[Telefon entfernt]"),
-    (re.compile(r"(?<!\d)\d(?:[ .-]?\d){10}(?!\d)"), "[MaLo-ID entfernt]"),
+    (re.compile(r"(?<!\d)\d{11}(?!\d)"), "[MaLo-ID entfernt]"),
+    # In groups with one kind of separator. Dates, network addresses and message numbers look alike.
+    (
+        re.compile(
+            rf"(?<![\d.])(?<!\d-)(?!(?<=-)\d+-)(?!{_DATE})(?!{_IP})(?=\d+([ .-]))[1-9](?:\3?\d){{10}}(?!\d)"
+        ),
+        "[MaLo-ID entfernt]",
+    ),
 )
 
 

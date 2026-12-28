@@ -174,6 +174,15 @@ def test_production_names_every_weak_value(change: dict[str, Any], problem: str)
         ("IBAN DE89 3704 0044 0532 0130 00", "0532"),
         ("Zähler 1EMH0012345678", "0012345678"),
         ("de0001234567890123456789012345678", "456789012"),
+        ("DE 000123 45678 9012345678 9012345678", "9012345678"),
+        ("DE00012345678AB12345678901234567X", "AB1234567"),
+        ("ID-51 238 696 781", "696"),
+        ("MaLo 5123-8696-781", "8696"),
+        ("Passwort: Sommer&2026!x", "2026"),
+        ("password=geh;eim123", "eim123"),
+        ("token=ab,cdef", "cdef"),
+        (r'{"password": "a\"b rest"}', "rest"),
+        (r'"{\"password\": \"zwei Worte\"}"', "Worte"),
     ],
 )
 def test_grouped_and_structured_secrets_are_removed(text: str, secret: str) -> None:
@@ -182,7 +191,22 @@ def test_grouped_and_structured_secrets_are_removed(text: str, secret: str) -> N
 
 @pytest.mark.parametrize(
     "text",
-    ["HTTP 422 nach 3 Versuchen", "2026-01-15T10:15:00Z", "15.01.2026 10:15", "Port 8001, Version 1.2.3"],
+    [
+        "HTTP 422 nach 3 Versuchen",
+        "2026-01-15T10:15:00Z",
+        "15.01.2026 10:15",
+        "Port 8001, Version 1.2.3",
+        "Der Partner hat die fehlende Nachricht erneut gesendet.",
+        "Bitte den Fehler im Mapping der MaLo pruefen und danach schliessen",
+        "Nach der Korrektur das Lesen erneut starten.",
+        "Denkmalschutzbehördenangelegenheiten sind nicht betroffen",
+        "Timeout 15.01.2026 504 Gateway",
+        "Lauf 2026-01-15 100 Meldungen",
+        "MSG-20260115-001",
+        "20260115-001",
+        "PROC-2026-00482-01",
+        "Host 192.168.10.100",
+    ],
 )
 def test_times_and_numbers_are_kept(text: str) -> None:
     assert redact_text(text) == text
