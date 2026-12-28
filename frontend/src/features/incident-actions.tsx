@@ -48,7 +48,8 @@ export function IncidentActions({ detail }: { detail: Detail }) {
       ...body,
       expected_version: (open === null ? detail : seen).incident.version,
     });
-    if (outcome === "done") close();
+    // Meanwhile the person may have opened the dialog of the next action, which stays.
+    if (outcome === "done") setOpenState((current) => (current === open ? null : current));
     if (outcome === "refused") setRenew(true);
   };
 

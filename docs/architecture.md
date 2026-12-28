@@ -26,7 +26,9 @@ executor for the same job does not exist: the scheduler never does the work itse
    No transaction stays open during a network call.
 3. **Linking.** Only references decide, in this order: process id, operation id within the source,
    correlation id. One candidate links, several mean `AMBIGUOUS`, none means `PENDING` until the request
-   arrives. If a later request makes an earlier link by correlation ambiguous, the link is withdrawn and recorded.
+   arrives. A link by correlation id alone must not contradict the named partners. The rules are a pure function of
+   all known facts (`domain/linking.py`), and every message that a new fact may concern is decided again. The order
+   of arrival therefore has no influence. A withdrawn link is recorded. Links made by a person are never changed.
    Similar times or texts never link anything. A person can link by hand, with a reason.
 4. **Projection.** `domain/projection.py` calculates status, waiting time, deadlines and findings of one
    process from all its observations, sorted by business time. It is a pure function. Arrival order,

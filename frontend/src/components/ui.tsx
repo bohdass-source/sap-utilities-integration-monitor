@@ -240,7 +240,9 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={id}
-      onClose={onClose}
+      // The browser reports the end a moment later. If the page has closed it, there is nothing left to do,
+      // and the next dialog may be open already. Only the Escape key still has to be told.
+      onClose={() => open && onClose()}
       className="m-auto w-full max-w-lg rounded-xl border border-line bg-surface p-0 text-ink"
     >
       {open && (

@@ -5,7 +5,7 @@ real processes or savings.
 
 | | |
 |---|---|
-| Date | 2026-12-27 |
+| Date | 2026-12-28 |
 | Computer | Apple M4, 10 cores, 16 GB; Docker 29.8.0 with 10 cores and 7.7 GB |
 | Stack | `docker compose up -d --build --wait`, one worker |
 | Data | seed 42, demo time 15 January 2026, 10:15 (Berlin) |
@@ -33,10 +33,10 @@ quarantined events, redeliveries and first notifications.
 | Suppliers / grid operators | 20 / 10 | 20 / 10 |
 | Incidents, of these active | 9, 8 | 297, 236 |
 | Problem scenarios / different causes | 10 / 10 | 350 / 25 |
-| Time to load and process | 3.2 s | 14.0 s |
+| Time to load and process | 2.7 s | 15.7 s |
 | **Differences from `expected.json`** | **none** | **none** |
 
-A second `seed` of the full profile reported `ALREADY_SEEDED` and changed nothing; the comparison still
+On 2026-12-27 a second `seed` of the full profile reported `ALREADY_SEEDED` and changed nothing; the comparison still
 matched. The same was true after `docker compose down` and `up`.
 
 ## Figures of the overview
@@ -68,18 +68,19 @@ The durations are part of the invented data. With one case, the quick values are
 
 ## Response times
 
-20 sequential requests by one user, including network and database, median / 95th percentile in milliseconds.
+20 sequential requests by one user, including network and database, median / 95th percentile in milliseconds. The
+database also held about 70 other workspaces of earlier test runs.
 
 | Request | quick | full |
 |---|---|---|
-| Overview with all figures | 8 / 10 | 16 / 18 |
-| Incident list | 3 / 3 | 4 / 4 |
-| Process list | 3 / 4 | 5 / 5 |
-| Message list, page 50 | 3 / 4 | 11 / 12 |
-| Deadlines | 4 / 4 | 10 / 11 |
-| Cause analysis | 3 / 4 | 6 / 7 |
-| History of the main case | 3 / 3 | 3 / 4 |
-| Runbook search | 4 / 4 | 4 / 6 |
+| Overview with all figures | 9 / 10 | 39 / 43 |
+| Incident list | 4 / 4 | 6 / 7 |
+| Process list | 4 / 5 | 6 / 6 |
+| Message list, page 50 | 4 / 5 | 12 / 12 |
+| Deadlines | 5 / 6 | 14 / 15 |
+| Cause analysis | 3 / 4 | 7 / 8 |
+| History of the main case | 3 / 3 | 3 / 3 |
+| Runbook search | 5 / 6 | 5 / 6 |
 
 This is no load test. Parallel users, larger volumes and slower computers were not measured.
 

@@ -154,6 +154,48 @@ test("a choice in the dialog survives a conflict and ends with the dialog", asyn
   await other.context().close();
 });
 
+test("the end of one action does not close the dialog of the next one", async ({ page }) => {
+  await signIn(page, "admin", work());
+  const incident = await anyCase(page, 4);
+  await page.goto(`/stoerungen/${incident.incident_key}`);
+  await live(page);
+  const dialog = page.getByRole("dialog");
+
+  // The command has succeeded, but the screen is still loading when the person goes on.
+  let release = () => {};
+  const loaded = new Promise<void>((resolve) => (release = resolve));
+  let held = 0;
+  await page.route(`**/api/v1/incidents/${incident.incident_key}`, async (route) => {
+    held += 1;
+    await loaded;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Störung annehmen" }).click();
+  await expect.poll(() => held).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Zuweisen" }).click();
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(page.getByRole("button", { name: "Bearbeitung beginnen", includeHidden: true })).toBeEnabled();
+  await page.waitForTimeout(300);
+  await expect(dialog).toBeVisible();
+
+  // The browser reports a closed dialog a moment later. The next one is open by then.
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll("button")];
+    const comment = buttons.find((button) => button.textContent === "Kommentieren");
+    const shown = document.querySelector("dialog[open]");
+    if (!shown || !comment) throw new Error("The page has changed");
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      comment.click();
+    }).observe(shown, { attributeFilter: ["open"] });
+  });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toContainText("Kommentar hinzufügen");
+  await page.waitForTimeout(300);
+  await expect(dialog).toContainText("Kommentar hinzufügen");
+});
+
 test("a command whose answer was lost takes effect only once", async ({ page }) => {
   await signIn(page, "support", work());
   const incident = await anyCase(page, 2);

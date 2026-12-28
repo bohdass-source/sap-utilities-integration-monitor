@@ -20,7 +20,7 @@ The model may phrase the hypothesis and one to five checking steps. It does not 
   aliases (`E1`, `E2`), excerpts of runbooks and the question. No messages or traces.
 - Credentials, e-mail addresses, telephone numbers, IBAN, MaLo, MeLo and meter numbers and identifiers of this
   application are removed from the question and the facts by patterns. **Patterns do not recognize names or
-  addresses.** Do not write any into a question for an external model.
+  addresses, and they can miss unusual notations.** Do not write any into a question for an external model.
 - The number of simultaneous model calls is limited. If all are in use, rules answer at once and say why.
 - It has no tools and no access to database, network or shell.
 - The answer has to match a schema. Unknown fields, unknown evidence or unknown runbooks lead to the rule

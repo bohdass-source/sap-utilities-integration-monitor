@@ -2,7 +2,7 @@
 
 > Übungsprojekt mit erfundenen Unternehmen, Kennungen und Meldungen. Keine Verbindung zu SAP oder Marktpartnern, keine Aussage zur Konformität mit GPKE, WiM, EDIFACT oder AS4.
 
-Stand der Ergebnisse: 27.12.2026, lokal ausgeführt. Befehle stehen in [testing.md](../testing.md).
+Stand der Ergebnisse: 28.12.2026, lokal ausgeführt. Befehle stehen in [testing.md](../testing.md).
 
 ## Vorgehen
 
@@ -11,9 +11,9 @@ nicht zugleich die Erwartung verändern. Jeder Browserlauf legt eigene Arbeitsbe
 
 | Ebene | Umfang | Ergebnis |
 |---|---|---|
-| Regeln und Integration | 264 Tests, eigene PostgreSQL-Datenbank mit allen Migrationen | bestanden |
-| Oberfläche, Formatierung | 15 Tests | bestanden |
-| Browser | 14 Abläufe mit Chromium | bestanden |
+| Regeln und Integration | 499 Tests, eigene PostgreSQL-Datenbank mit allen Migrationen | bestanden |
+| Oberfläche, Formatierung | 30 Tests | bestanden |
+| Browser | 27 Abläufe mit Chromium | bestanden |
 | Datenvergleich | Profile quick und full | keine Abweichung |
 
 ## Szenarien

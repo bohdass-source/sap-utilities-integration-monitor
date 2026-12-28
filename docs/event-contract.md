@@ -75,7 +75,8 @@ Send events with `Authorization: Bearer <token>` to `/api/v1/events`. This chang
 
 One JSON object per line in the folder `imports`, at most 20 MB and 32 kB per line. The file is read line by
 line, and a repeated import only finds duplicates. Invalid lines are reported with their number and stay listed as
-unreadable until a corrected copy of the same file was imported or somebody has confirmed them. The `source_id`
+unreadable until a corrected copy under the same file name was imported or somebody has confirmed them. Give every
+export a name of its own, otherwise the next one counts as the corrected copy of the last. The `source_id`
 in the file has to be the name of the source, which is created once:
 
 ```bash
