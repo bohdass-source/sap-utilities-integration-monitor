@@ -18,6 +18,7 @@ from app.ai.providers import ProviderError
 from app.core.clock import system_now
 from app.core.config import get_settings
 from app.core.logging import setup_logging
+from app.domain.errors import AppError
 from app.persistence.db import dispose_engine, transaction
 from app.persistence.models import Incident, Job, Observation, OutboxMessage, Process, Workspace
 from app.services import accounts, jobs, seeding, sources, verify
@@ -82,6 +83,14 @@ async def demo_verify(options: argparse.Namespace) -> int:
         print(f"TIMEOUT: {error}")
         return 4
     expected = verify.load_expected(options.profile)
+    if workspace.profile != options.profile or (
+        options.profile == "full" and workspace.seed != expected["seed"]
+    ):
+        print(
+            f"Workspace '{key}' holds profile {workspace.profile} with seed {workspace.seed}. "
+            f"fixtures/{options.profile}/expected.json describes seed {expected['seed']}."
+        )
+        return 5
     async with transaction() as session:
         actual = await verify.snapshot(session, workspace.id)
     differences = verify.compare(expected, actual)
@@ -316,7 +325,7 @@ def main() -> None:
     options = parser().parse_args()
     try:
         sys.exit(asyncio.run(_run(options)))
-    except (RuntimeError, TimeoutError, FetchError, ProviderError) as error:
+    except (RuntimeError, TimeoutError, FetchError, ProviderError, AppError) as error:
         sys.exit(f"ERROR: {error}")
 
 

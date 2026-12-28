@@ -3,6 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.commands import IdempotencyHeader, run_once
@@ -127,20 +128,23 @@ async def create_user(
     _check_team(body.role, body.team)
 
     async def action() -> dict[str, Any]:
-        if await session.scalar(select(User.id).where(User.username == body.username)):
-            raise Conflict("USERNAME_TAKEN", "Dieser Benutzername ist nicht verfügbar.")
-        user = User(
-            id=uuid.uuid4(),
-            username=body.username,
-            display_name=body.display_name,
-            password_hash=hash_password(body.password),
+        user_id = await session.scalar(
+            insert(User)
+            .values(
+                id=uuid.uuid4(),
+                username=body.username,
+                display_name=body.display_name,
+                password_hash=hash_password(body.password),
+            )
+            .on_conflict_do_nothing(index_elements=["username"])
+            .returning(User.id)
         )
-        session.add(user)
-        await session.flush()
+        if user_id is None:
+            raise Conflict("USERNAME_TAKEN", "Dieser Benutzername ist nicht verfügbar.")
         session.add(
             Membership(
                 workspace_id=principal.workspace_id,
-                user_id=user.id,
+                user_id=user_id,
                 role=body.role,
                 team=body.team,
                 is_active=True,
@@ -148,7 +152,7 @@ async def create_user(
             )
         )
         await _record(session, principal, "user.created", body.username, role=body.role, team=body.team)
-        return {"id": str(user.id), "version": 1}
+        return {"id": str(user_id), "version": 1}
 
     return CommandOut.model_validate(await run_once(session, principal, key, "user:create", body, action))
 

@@ -25,16 +25,23 @@ from app.persistence.models import (
     User,
 )
 from app.services.freshness import freshness
-from app.services.queries import Receiver, Sender
+from app.services.queries import Receiver, Scope, Sender
 
-open_incidents = (
-    select(func.count())
-    .select_from(Incident)
-    .where(Incident.process_id == Process.id, Incident.status.in_(ACTIVE_INCIDENT_STATUSES))
-    .correlate(Process)
-    .scalar_subquery()
-)
-PROCESS_COLUMNS = (Process, Source.source_key, Interface, Sender.name, Receiver.name, open_incidents)
+
+def process_columns(scope: Scope) -> tuple[Any, ...]:
+    """The number of open incidents equals the list behind it, which shows only what the user may see."""
+    open_incidents = (
+        select(func.count())
+        .select_from(Incident)
+        .where(
+            scope.incidents(),
+            Incident.process_id == Process.id,
+            Incident.status.in_(ACTIVE_INCIDENT_STATUSES),
+        )
+        .correlate(Process)
+        .scalar_subquery()
+    )
+    return (Process, Source.source_key, Interface, Sender.name, Receiver.name, open_incidents)
 
 
 def process_item(row: Any) -> ProcessItem:

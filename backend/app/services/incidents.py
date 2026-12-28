@@ -429,8 +429,8 @@ async def assign(
         raise Conflict("INCIDENT_CLOSED", "Eine geschlossene Störung kann nicht zugewiesen werden.")
     label = None
     if assignee_id is not None:
-        label = await session.scalar(
-            select(User.display_name)
+        person = await session.execute(
+            select(User.display_name, Membership.role, Membership.team)
             .join(Membership, Membership.user_id == User.id)
             .where(
                 User.id == assignee_id,
@@ -439,8 +439,15 @@ async def assign(
                 Membership.workspace_id == incident.workspace_id,
             )
         )
-        if label is None:
+        found = person.first()
+        if found is None:
             raise Unprocessable("UNKNOWN_ASSIGNEE", "Die ausgewählte Person ist nicht verfügbar.")
+        label, role, own_team = found
+        if role == Role.FACHBEREICH and own_team != team:
+            raise Unprocessable(
+                "ASSIGNEE_OUTSIDE_TEAM",
+                "Diese Person sieht nur Störungen ihres eigenen Teams. Bitte wählen Sie dieses Team.",
+            )
     before = {"team": incident.owner_team, "assignee_id": str(incident.assignee_id or "")}
     incident.owner_team = team
     incident.assignee_id = assignee_id
@@ -561,6 +568,8 @@ async def comment(
     actor: Actor,
     now: datetime,
 ) -> None:
+    if business_confirmation and incident.status == IncidentStatus.CLOSED:
+        raise Conflict("INCIDENT_CLOSED", "Die Störung ist bereits abgeschlossen.")
     kind = "BUSINESS_CONFIRMED" if business_confirmation else "COMMENT"
     incident.version += 1
     add_event(session, incident, kind, now, actor, comment=text)

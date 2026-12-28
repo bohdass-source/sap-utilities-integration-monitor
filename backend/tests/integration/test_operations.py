@@ -46,7 +46,9 @@ async def test_verify_refuses_a_changed_or_missing_workspace(
 ) -> None:
     key = await seed_quick()
     client = await login("admin", key)
-    assert (await client.command("POST", "/demo/scenarios/MAIN/advance")).status_code == 200
+    assert (
+        await client.command("POST", "/demo/scenarios/MAIN/advance", {"expected_step": 1})
+    ).status_code == 200
     await drain()
     assert await run("demo", "verify", "--profile", "quick", "--workspace", key) == 3
     assert await run("demo", "verify", "--profile", "quick", "--workspace", "nothing-here") == 2

@@ -17,7 +17,8 @@ from app.core.clock import workspace_now
 from app.domain.catalog import load_catalog
 from app.domain.enums import Role
 from app.domain.errors import NotFound, Unprocessable
-from app.persistence.models import Incident, Report, Source, User, Workspace
+from app.persistence.db import snapshot
+from app.persistence.models import Incident, Process, Report, Source, User, Workspace
 from app.reports import labels
 from app.reports.build import RENDERERS, ReportData, stamp
 from app.services import audit, queries
@@ -87,27 +88,32 @@ async def create_report(
 
     async def action() -> dict[str, Any]:
         scope = Scope.of(principal)
-        workspace = await session.get_one(Workspace, principal.workspace_id)
-        now = workspace_now(workspace)
-        rows = list(
-            await session.execute(
-                queries.incidents(f, scope, *views.INCIDENT_COLUMNS).order_by(
-                    queries.priority_rank, Incident.opened_at, Incident.id
+        # The stored report cannot be corrected later, so all of its parts come from the same moment.
+        async with snapshot() as state:
+            workspace = await state.get_one(Workspace, principal.workspace_id)
+            now = workspace_now(workspace)
+            rows = list(
+                await state.execute(
+                    queries.incidents(f, scope, *views.INCIDENT_COLUMNS).order_by(
+                        queries.priority_rank, Incident.opened_at, Incident.id
+                    )
                 )
             )
-        )
-        figures = await queries.figures(session, f, scope)
+            figures = await queries.figures(state, f, scope)
+            source_rows = select(Source).where(Source.workspace_id == workspace.id)
+            if scope.team:
+                source_rows = source_rows.where(
+                    Source.id.in_(queries.processes(Filters(), scope, Process.source_id))
+                )
+            sources = list(await state.scalars(source_rows.order_by(Source.source_key)))
         used = f.model_dump(mode="json", by_alias=True, exclude_none=True)
         report_id = uuid.uuid4()
         report_key = f"BER-{report_id.hex[:10].upper()}"
-        sources = await session.scalars(
-            select(Source).where(Source.workspace_id == workspace.id).order_by(Source.source_key)
-        )
-        visible = {row[3] for row in rows} if scope.team else None
         data = ReportData(
             key=report_key,
             workspace=workspace.name,
             simulation=workspace.profile is not None,
+            scope=f"Nur Team {scope.team}" if scope.team else "Gesamter Arbeitsbereich",
             as_of=now,
             filters=[(FILTER_LABELS[k], _filter_value(k, v)) for k, v in used.items()],
             figures=_figures(figures, len(rows)),
@@ -118,7 +124,6 @@ async def create_report(
                     f"zuletzt gelesen: {stamp(s.last_success_at) or 'nie'}",
                 )
                 for s in sources
-                if visible is None or s.source_key in visible
             ],
             rule_version=load_catalog().version,
             rows=[
@@ -181,6 +186,7 @@ def _out(report: Report, author: str) -> ReportOut:
         as_of=report.as_of,
         created_at=report.created_at,
         created_by=author,
+        team_scope=report.team_scope,
         sha256=report.sha256,
     )
 
@@ -203,7 +209,7 @@ async def list_reports(f: ListQuery, session: DbSession, principal: CurrentPrinc
         select(Report, User.display_name)
         .join(User, User.id == Report.created_by)
         .where(*where)
-        .order_by(Report.created_at.desc(), Report.report_key)
+        .order_by(Report.recorded_at.desc(), Report.id)
         .limit(f.page_size)
         .offset((f.page - 1) * f.page_size)
     )

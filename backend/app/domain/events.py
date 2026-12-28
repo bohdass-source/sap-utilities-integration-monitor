@@ -105,12 +105,21 @@ def payload_hash(event: EventIn) -> str:
 _REDACTIONS = (
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [entfernt]"),
     (
-        re.compile(r"(?i)\b(password|passwort|token|secret|api[_-]?key|authorization)\b\s*[=:]\s*\S+"),
+        # Also JSON ("access_token": "...") and form fields (client_secret=...&).
+        re.compile(
+            r"(?i)([\w-]*(?:password|passwort|kennwort|token|secret|api[_-]?key|authorization))[\"']?"
+            r"\s*[=:]\s*(?:\"[^\"]*\"|'[^']*'|[^\s,;}&]+)"
+        ),
         r"\1=[entfernt]",
     ),
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[E-Mail entfernt]"),
-    (re.compile(r"\bDE\d{31}\b|\bDE[0-9A-Z]{31}\b"), "[MeLo-ID entfernt]"),
-    (re.compile(r"\b\d{11}\b"), "[MaLo-ID entfernt]"),
+    # People write identifiers in groups, so separators between the characters do not protect them.
+    (re.compile(r"(?i)(?<![A-Z0-9])DE(?:[ .-]?[0-9A-Z]){31}(?![A-Z0-9])"), "[MeLo-ID entfernt]"),
+    (re.compile(r"(?i)(?<![A-Z0-9])DE\d{2}(?: ?\d){18}(?!\d)"), "[IBAN entfernt]"),
+    (re.compile(r"(?i)(?<![A-Z0-9])\d[A-Z]{3}\d{10}(?!\d)"), "[Zählernummer entfernt]"),
+    (re.compile(r"(?<![\w+])(?:\+|00)[1-9]\d{0,2}(?:[ /()-]{0,2}\d){7,12}(?!\d)"), "[Telefon entfernt]"),
+    (re.compile(r"(?<![\w.:-])0[1-9]\d{1,4}(?: ?[/-] ?| )\d(?:[ -]?\d){3,9}(?!\d)"), "[Telefon entfernt]"),
+    (re.compile(r"(?<!\d)\d(?:[ .-]?\d){10}(?!\d)"), "[MaLo-ID entfernt]"),
 )
 
 

@@ -70,6 +70,8 @@ async def _observe(request: Request, call_next: Callable[[Request], Awaitable[Re
         length = request.headers.get("content-length", "0")
         if request.method in ("POST", "PATCH", "PUT") and (not length.isdigit() or int(length) > MAX_BODY):
             return _error(413, "BODY_TOO_LARGE", "Die Anfrage ist zu groß.")
+        if "\x00" in request.scope["path"] or b"%00" in request.scope["query_string"]:
+            return _error(400, "INVALID_CHARACTER", "Die Anfrage enthält ein ungültiges Zeichen.")
         try:
             response = await call_next(request)
         except Exception:

@@ -1,5 +1,5 @@
 {
-  "version": "2026.01",
+  "version": "2026.02",
   "rules": [
     {
       "code": "MISSING_MALO_ID",
@@ -415,7 +415,7 @@
       "priority": "MITTEL",
       "owner": "IT-Support",
       "title_de": "Ursache ungeklärt",
-      "finding_de": "Es liegt ein Fehler vor, dessen Code nicht im Katalog enthalten ist.",
+      "finding_de": "Es liegt ein Fehler vor, dessen Ursache nicht belegt ist.",
       "hypothesis_de": null,
       "next_steps_de": [
         "Vollständige Fehlermeldung im Quellsystem anfordern.",

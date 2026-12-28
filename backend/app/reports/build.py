@@ -32,6 +32,7 @@ class ReportData:
     key: str
     workspace: str
     simulation: bool
+    scope: str
     as_of: datetime
     filters: list[tuple[str, str]]
     figures: list[tuple[str, str]]
@@ -45,6 +46,7 @@ class ReportData:
             ("Bericht", self.key),
             ("Datenart", kind),
             ("Arbeitsbereich", self.workspace),
+            ("Sichtbereich", self.scope),
             ("Datenstand", stamp(self.as_of)),
             ("Regelkatalog", self.rule_version),
         ]
@@ -68,7 +70,7 @@ def _sections(data: ReportData) -> list[tuple[str, list[tuple[str, str]]]]:
         ("Angaben zum Bericht", data.meta()),
         ("Angewendete Filter", data.filters or [("Filter", "Keine")]),
         ("Kennzahlen", data.figures),
-        ("Status der Quellen", data.sources),
+        ("Status der Quellen", data.sources or [("Quellen", "Keine Daten")]),
     ]
 
 

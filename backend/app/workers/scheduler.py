@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.core.logging import log, setup_logging
 from app.domain.enums import CollectionState
 from app.persistence.db import dispose_engine, transaction
-from app.persistence.models import IdempotencyKey, Job, Session, Source, StreamEvent, Workspace
+from app.persistence.models import FetchAttempt, IdempotencyKey, Job, Session, Source, StreamEvent, Workspace
 from app.services import jobs
 from app.services.processing import due_process_ids
 from app.workers.health import beat
@@ -59,6 +59,7 @@ async def cleanup() -> None:
             delete(StreamEvent).where(StreamEvent.created_at < func.now() - timedelta(days=1))
         )
         await session.execute(delete(IdempotencyKey).where(IdempotencyKey.created_at < week))
+        await session.execute(delete(FetchAttempt).where(FetchAttempt.recorded_at < week))
         await session.execute(delete(Session).where(Session.expires_at < week))
 
 

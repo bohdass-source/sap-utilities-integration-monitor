@@ -10,7 +10,7 @@ from app.ai import embeddings
 from app.ai.explain import QUESTIONS_DE, anonymize, explain, questions_for
 from app.ai.facts import collect_facts
 from app.ai.providers import ProviderError, build_provider
-from app.ai.retrieval import search_runbooks
+from app.ai.retrieval import search_runbooks, valid_runbook
 from app.api import views
 from app.api.commands import IdempotencyHeader, limiter, run_once
 from app.api.db import DbSession
@@ -49,12 +49,12 @@ from app.persistence.models import (
     Notification,
     Process,
     Quarantine,
-    Runbook,
     User,
     Workspace,
 )
 from app.services import incidents as service
 from app.services import queries
+from app.services.processing import lock_workspace
 from app.services.queries import Filters, ListQuery, Scope
 
 logger = logging.getLogger(__name__)
@@ -98,13 +98,12 @@ async def get_incident(incident_id: str, session: DbSession, principal: CurrentP
         )
     ).one()
     case = await collect_facts(session, incident)
-    runbook = await session.scalar(
-        select(Runbook).where(Runbook.code == case.rule.runbook_id).order_by(Runbook.version.desc()).limit(1)
-    )
+    workspace = await session.get_one(Workspace, incident.workspace_id)
+    runbook = await valid_runbook(session, case.rule.runbook_id, workspace_now(workspace))
     episodes = await session.execute(
         select(Incident.incident_key, Incident.status)
         .where(
-            Incident.workspace_id == incident.workspace_id,
+            scope.incidents(),
             Incident.aggregation_key == incident.aggregation_key,
             Incident.id != incident.id,
         )
@@ -128,7 +127,7 @@ async def get_incident(incident_id: str, session: DbSession, principal: CurrentP
         finding_de=(
             "Die MaLo-ID lag in der Antwort vor, fehlt aber in der Folgeanfrage."
             if malo_card
-            else case.rule.finding_de
+            else case.facts[0]  # may state that a late message changed the finding
         ),
         hypothesis_de=case.rule.hypothesis_de if case.hypothesis else None,
         actions_de=case.rule.next_steps_de if malo_card else case.next_steps,
@@ -240,8 +239,10 @@ async def _locked(
     visible_id = (await queries.find_incident(session, Scope.of(principal), reference)).id
     # The row may have changed since the check, so the locked version is read afresh.
     session.expire_all()
-    incident = await service.lock_for_update(session, principal.workspace_id, visible_id, expected_version)
-    return incident, await session.get_one(Workspace, principal.workspace_id)
+    # Same order of locks as the worker, otherwise the two could block each other.
+    workspace = await lock_workspace(session, principal.workspace_id)
+    incident = await service.lock_for_update(session, workspace.id, visible_id, expected_version)
+    return incident, workspace
 
 
 @router.post("/incidents/{incident_id}/assign")
@@ -343,6 +344,7 @@ async def explain_incident(
         return await explain(
             session,
             incident,
+            scope=Scope.of(principal),
             question=body.question,
             use_model=body.use_model,
             user_id=principal.user_id,
@@ -385,12 +387,7 @@ async def search(q: str, session: DbSession, principal: CurrentPrincipal) -> Sea
 @router.get("/runbooks/{code}")
 async def runbook(code: str, session: DbSession, principal: CurrentPrincipal) -> RunbookOut:
     now = workspace_now(await session.get_one(Workspace, principal.workspace_id))
-    row = await session.scalar(
-        select(Runbook)
-        .where(Runbook.code == code, Runbook.valid_from <= now)
-        .order_by(Runbook.version.desc())
-        .limit(1)
-    )
+    row = await valid_runbook(session, code, now)
     if row is None:
         raise NotFound("Anleitung")
     return RunbookOut.model_validate(row, from_attributes=True)

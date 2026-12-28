@@ -1,6 +1,8 @@
 """Common read-only source interface. Adapters never send business messages."""
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
 import httpx
@@ -78,5 +80,13 @@ async def get_json(client: httpx.AsyncClient, url: str, params: dict[str, Any] |
 
 
 def _retry_after(response: httpx.Response) -> float | None:
+    """Seconds to wait. The header holds either a number or a date."""
     value = response.headers.get("retry-after", "")
-    return float(value) if value.isdigit() else None
+    if value.isdigit():
+        return float(value)
+    try:
+        at = parsedate_to_datetime(value)
+    except ValueError:
+        return None
+    at = at if at.tzinfo else at.replace(tzinfo=UTC)
+    return max(0.0, (at - datetime.now(UTC)).total_seconds())

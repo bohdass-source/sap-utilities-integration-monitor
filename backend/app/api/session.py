@@ -28,7 +28,7 @@ async def _me(session: AsyncSession, principal: Principal) -> MeOut:
         await session.scalars(
             select(Workspace)
             .join(Membership, Membership.workspace_id == Workspace.id)
-            .where(Membership.user_id == principal.user_id, Membership.is_active)
+            .where(Membership.user_id == principal.user_id, Membership.is_active, auth.usable_workspace())
             .order_by(Workspace.key)
         )
     )

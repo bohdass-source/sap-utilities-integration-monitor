@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import BERLIN
-from app.domain.catalog import UNKNOWN_CAUSE, Rule, get_rule
+from app.domain.catalog import UNKNOWN_CAUSE, Rule, get_rule, rules_by_code
 from app.domain.enums import DeadlineState
 from app.domain.steps import step_label
 from app.persistence.models import (
@@ -66,7 +66,7 @@ async def collect_facts(session: AsyncSession, incident: Incident) -> CaseFacts:
     elif rule.code == "EVENT_CONFLICT":
         await _conflict_facts(session, incident, case)
     elif rule.trigger == "deadline":
-        _deadline_facts(deadline, case)
+        _deadline_facts(incident, deadline, case)
     elif rule.code == "MISSING_MALO_ID":
         _missing_malo_facts(incident, observations, case)
     else:
@@ -105,17 +105,42 @@ def _failure_facts(incident: Incident, by_event: dict[str, Observation], case: C
     if incident.source_retry_count:
         case.facts.append(f"Das Quellsystem hat den Schritt {incident.source_retry_count}-mal wiederholt.")
     if case.rule.code == UNKNOWN_CAUSE:
-        code = last.error_code or "ohne Fehlercode"
-        case.facts.append(f"Gemeldeter Code: {code}. Dieser Code ist im Katalog nicht beschrieben.")
-        case.missing += ["Bedeutung des gemeldeten Fehlercodes", "Fehlerprotokoll des Quellsystems"]
+        if last.error_code is None:
+            case.facts.append("Das Quellsystem hat keinen Fehlercode gemeldet.")
+            case.missing.append("Fehlercode des Quellsystems")
+        elif last.error_code in rules_by_code():
+            case.facts.append(
+                f"Gemeldeter Code: {last.error_code}. Er erklärt den Fehler in diesem Schritt nicht."
+            )
+        else:
+            case.facts.append(
+                f"Gemeldeter Code: {last.error_code}. Dieser Code ist im Katalog nicht beschrieben."
+            )
+            case.missing.append("Bedeutung des gemeldeten Fehlercodes")
+        case.missing.append("Fehlerprotokoll des Quellsystems")
 
 
-def _deadline_facts(deadline: Deadline | None, case: CaseFacts) -> None:
+def _deadline_facts(incident: Incident, deadline: Deadline | None, case: CaseFacts) -> None:
     case.facts = [case.rule.finding_de]
     if deadline is None:
         case.missing.append("Beginn der Wartezeit")
         return
-    case.facts.append(f"Die Wartezeit läuft seit {local(deadline.started_at)}.")
+    if deadline.state == DeadlineState.MET and deadline.resolved_at:
+        case.facts = [
+            f"Die fachliche Antwort ist fristgerecht um {local(deadline.resolved_at)} entstanden. "
+            "Sie hat den Monitor nur verspätet erreicht."
+        ]
+        case.hypothesis = None
+        case.next_steps = ["Prüfen, warum die Meldung den Monitor verspätet erreicht hat."]
+        return
+    if deadline.state == DeadlineState.CANCELLED and deadline.breached_at is None:
+        case.facts = ["Der Befund ist nach den aktuellen Meldungen nicht mehr belegt."]
+        case.hypothesis = None
+        case.next_steps = ["Verlauf des Vorgangs prüfen und die Störung als Fehlalarm bewerten."]
+        return
+    ended = deadline.state in (DeadlineState.CANCELLED, DeadlineState.MET_LATE)
+    began = "begann um" if ended else "läuft seit"
+    case.facts.append(f"Die Wartezeit {began} {local(deadline.started_at)}.")
     if deadline.breached_at:
         case.facts.append(f"Die interne Frist ist um {local(deadline.breached_at)} abgelaufen.")
     if deadline.state == DeadlineState.MET_LATE and deadline.resolved_at:
@@ -125,7 +150,10 @@ def _deadline_facts(deadline: Deadline | None, case: CaseFacts) -> None:
             "Fristverletzung dokumentieren.",
             "Ursache der späten Antwort beim Partner klären.",
         ]
-    else:
+    elif deadline.state == DeadlineState.CANCELLED:
+        case.facts[0] = "Auf diese Anfrage kam innerhalb der internen Frist keine fachliche Antwort."
+        case.facts.append("Danach hat das Quellsystem eine neue Anfrage oder einen Fehler gemeldet.")
+    elif incident.recovered_at is None:
         case.missing.append("Fachliche Antwort des Partners")
 
 
@@ -139,6 +167,9 @@ async def _source_facts(session: AsyncSession, incident: Incident, case: CaseFac
         case.facts.append(f"Letzter Lesezugriff auf {source.source_key}: HTTP {source.last_http_status}.")
     last = local(source.last_success_at) if source.last_success_at else "noch nie"
     case.facts.append(f"Letzter vollständiger Lesevorgang: {last}.")
+    if incident.recovered_at:
+        case.facts.append(f"Während der Störung waren {affected} Vorgänge nicht beobachtbar.")
+        return
     case.facts.append(f"{affected} offene Vorgänge sind derzeit nicht beobachtbar.")
     case.missing.append("Protokolle der Quelle seit dem letzten vollständigen Lesevorgang")
 
@@ -154,16 +185,22 @@ async def _conflict_facts(session: AsyncSession, incident: Incident, case: CaseF
 
 
 async def _deadline(session: AsyncSession, incident: Incident) -> Deadline | None:
+    """The wait this incident is about, otherwise the latest one of the operation that still matters."""
     if incident.process_id is None:
         return None
-    return await session.scalar(
-        select(Deadline)
-        .where(
-            Deadline.process_id == incident.process_id,
-            Deadline.operation_id == (incident.operation_id or ""),
+    of_operation = select(Deadline).where(
+        Deadline.process_id == incident.process_id,
+        Deadline.operation_id == (incident.operation_id or ""),
+    )
+    newest = Deadline.started_at.desc()
+    starts = [key.removeprefix("deadline:") for key in incident.occurrence_ids if key.startswith("deadline:")]
+    if starts:
+        return await session.scalar(
+            of_operation.where(Deadline.start_event_id.in_(starts)).order_by(newest).limit(1)
         )
-        .order_by(Deadline.started_at.desc())
-        .limit(1)
+    answered = func.coalesce(Deadline.reply_event_id == incident.recovery_event_id, False).desc()
+    return await session.scalar(
+        of_operation.where(Deadline.state != DeadlineState.CANCELLED).order_by(answered, newest).limit(1)
     )
 
 
@@ -177,7 +214,7 @@ def _retry_text(rule: Rule, incident: Incident) -> str:
 
 
 def _waiting_text(deadline: Deadline | None) -> str:
-    if deadline is None:
+    if deadline is None or deadline.state == DeadlineState.CANCELLED:
         return "Für diesen Fall läuft keine Wartezeit auf eine fachliche Antwort."
     step = step_label(deadline.step)
     if deadline.resolved_at:

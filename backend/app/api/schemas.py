@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from app.ai.contract import ExplanationOut
 from app.domain.enums import IncidentStatus, ResolutionKind, Role, Team
@@ -14,6 +14,13 @@ Version = Annotated[int, Field(ge=1)]
 
 class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    @field_validator("*")
+    @classmethod
+    def _storable(cls, value: Any) -> Any:
+        if isinstance(value, str) and "\x00" in value:  # PostgreSQL cannot store it
+            raise ValueError("NUL characters are not allowed")
+        return value
 
 
 class ErrorDetail(BaseModel):
@@ -223,6 +230,7 @@ class IncidentItem(BaseModel):
     occurrence_count: int
     source_retry_count: int
     affected_count: int
+    assignee_id: uuid.UUID | None
     opened_at: datetime
     last_occurrence_at: datetime
     recovered_at: datetime | None
@@ -334,8 +342,8 @@ class InterfaceItem(BaseModel):
     id: uuid.UUID
     interface_id: str
     name: str
-    sender_role: str
-    receiver_role: str
+    sender_role: str | None
+    receiver_role: str | None
     source: str
     source_name: str
     system_kind: str
@@ -355,9 +363,22 @@ class ConnectorState(BaseModel):
     note_de: str
 
 
+class RejectedOut(BaseModel):
+    """An entry that was read but could not be interpreted. Its content is not stored."""
+
+    id: uuid.UUID
+    source: str
+    reference: str
+    error: str
+    occurred_at: datetime
+    recorded_at: datetime
+
+
 class InterfaceList(BaseModel):
     items: list[InterfaceItem]
     connectors: list[ConnectorState]
+    rejected: list[RejectedOut]
+    rejected_total: int
     dead_jobs: int
     pending_jobs: int
     as_of: datetime
@@ -484,6 +505,14 @@ class LinkIn(Body):
     expected_version: Version
 
 
+class AcknowledgeIn(Body):
+    reason: Annotated[str, Field(min_length=10, max_length=500)]
+
+
+class AdvanceIn(Body):
+    expected_step: Annotated[int, Field(ge=1)]
+
+
 class AssignIn(Body):
     team: Team
     assignee_id: uuid.UUID | None = None
@@ -584,6 +613,7 @@ class ReportOut(BaseModel):
     as_of: datetime
     created_at: datetime
     created_by: str
+    team_scope: str | None
     sha256: str
 
 

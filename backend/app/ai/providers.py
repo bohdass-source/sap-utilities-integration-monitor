@@ -33,8 +33,21 @@ class Generation:
 class ExplanationProvider(Protocol):
     name: str
     model: str
+    external: bool
 
     async def generate(self, payload: dict[str, Any]) -> tuple[ModelDraft, Generation]: ...
+
+
+def _count(value: object) -> int | None:
+    """Token counts are only shown, so an unusable one does not discard the answer."""
+    return value if type(value) is int and 0 <= value < 2**31 else None
+
+
+def _part(body: dict[str, Any], name: str) -> dict[str, Any]:
+    value = body.get(name) or {}
+    if not isinstance(value, dict):
+        raise ProviderError("INVALID_OUTPUT")
+    return value
 
 
 def _draft(text: object) -> ModelDraft:
@@ -60,6 +73,7 @@ async def _post(client: httpx.AsyncClient, url: str, body: dict[str, Any]) -> di
 
 class OllamaProvider:
     name = "ollama"
+    external = False
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.model = settings.ollama_model
@@ -84,13 +98,13 @@ class OllamaProvider:
                     ],
                 },
             )
-        message = body.get("message") or {}
-        usage = Generation(body.get("prompt_eval_count"), body.get("eval_count"))
-        return _draft(message.get("content")), usage
+        usage = Generation(_count(body.get("prompt_eval_count")), _count(body.get("eval_count")))
+        return _draft(_part(body, "message").get("content")), usage
 
 
 class OpenAIProvider:
     name = "openai"
+    external = True
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self.model = settings.openai_model
@@ -123,8 +137,9 @@ class OpenAIProvider:
             content = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as error:
             raise ProviderError("INVALID_OUTPUT") from error
-        usage = body.get("usage") or {}
-        return _draft(content), Generation(usage.get("prompt_tokens"), usage.get("completion_tokens"))
+        usage = _part(body, "usage")
+        counts = Generation(_count(usage.get("prompt_tokens")), _count(usage.get("completion_tokens")))
+        return _draft(content), counts
 
 
 def _strict_schema() -> dict[str, Any]:

@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 ROOT = Path(__file__).resolve().parents[3]
 INSECURE_VALUES = {"", "changeme", "change-me", "secret", "password", "demo", "admin", "postgres"}
@@ -89,10 +90,10 @@ class Settings(BaseSettings):
             problems.append("DEMO_USER_PASSWORD must not be set")
         if not self.cookie_secure:
             problems.append("COOKIE_SECURE must be true")
-        if self.source_token_pepper.get_secret_value().lower() in INSECURE_VALUES:
-            problems.append("SOURCE_TOKEN_PEPPER needs a strong value")
-        if "suim:suim@" in self.database_url:
-            problems.append("DATABASE_URL uses the default credentials")
+        if len(self.source_token_pepper.get_secret_value()) < 32:
+            problems.append("SOURCE_TOKEN_PEPPER needs at least 32 random characters")
+        if (make_url(self.database_url).password or "").lower() in {*INSECURE_VALUES, "suim"}:
+            problems.append("DATABASE_URL uses a default or empty password")
         if problems:
             raise ValueError("unsafe production configuration: " + "; ".join(problems))
         return self

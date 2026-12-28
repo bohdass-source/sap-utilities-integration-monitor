@@ -1,6 +1,5 @@
 """Idempotent execution of commands with side effects."""
 
-import hashlib
 import json
 import uuid
 from collections import defaultdict, deque
@@ -16,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.principal import Principal
 from app.core.clock import system_now
+from app.core.security import hash_token
 from app.domain.errors import Conflict, TooManyRequests
 from app.persistence.models import IdempotencyKey, Workspace
 
@@ -36,7 +36,8 @@ async def run_once(
 ) -> dict[str, Any]:
     """The key row and the effect share one transaction. A parallel twin waits on the unique index."""
     content = body.model_dump(mode="json") if body else None
-    fingerprint = hashlib.sha256(json.dumps([operation, content], sort_keys=True).encode()).hexdigest()
+    # Keyed, because the content may include a password and a plain hash would allow fast guessing.
+    fingerprint = hash_token(json.dumps([operation, content], sort_keys=True))
     created = await session.scalar(
         insert(IdempotencyKey)
         .values(

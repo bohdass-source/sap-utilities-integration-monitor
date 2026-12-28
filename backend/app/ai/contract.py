@@ -1,8 +1,15 @@
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-ShortText = Annotated[str, Field(min_length=3, max_length=400)]
+
+def _storable(value: str) -> str:
+    if "\x00" in value:  # PostgreSQL cannot store it
+        raise ValueError("NUL characters are not allowed")
+    return value
+
+
+ShortText = Annotated[str, Field(min_length=3, max_length=400), AfterValidator(_storable)]
 
 
 class ExplanationOut(BaseModel):

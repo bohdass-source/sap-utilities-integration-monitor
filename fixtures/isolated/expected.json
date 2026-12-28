@@ -27,9 +27,15 @@
    "priority": "MITTEL",
    "process_id": "PROC-2026-90001",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Marktkommunikation"
   }
  ],
+ "message_statuses": {
+  "COMPLETED": 4
+ },
+ "overdue_replies": [],
+ "violated_deadlines": [],
  "unassigned": [],
  "quarantined": [],
  "redelivered": []

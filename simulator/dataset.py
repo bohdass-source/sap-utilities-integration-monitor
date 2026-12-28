@@ -7,6 +7,7 @@ import json
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -14,7 +15,7 @@ from typing import Any
 from simulator.full import count_messages, full_scenarios
 from simulator.model import AS_OF, PHASE_ONE, SEED, Delivery, Release, Scenario, iso
 from simulator.quick import isolated_scenarios, quick_scenarios
-from simulator.reference import INTERFACES, PARTNERS, SOURCES
+from simulator.reference import INTERFACES, OWNER_TEAMS, PARTNERS, SOURCES
 
 PROFILES: dict[str, Callable[[int], list[Scenario]]] = {
     "quick": lambda seed: quick_scenarios(),
@@ -75,10 +76,62 @@ def manifest(data: Dataset) -> dict[str, Any]:
     }
 
 
+REPLY_TO = {
+    "MALO_IDENT_REQUEST": "MALO_IDENT_RESPONSE",
+    "LIEFERBEGINN_SUBMIT": "LIEFERBEGINN_CONFIRM",
+    "STAMMDATEN_SUBMIT": "STAMMDATEN_CONFIRM",
+    "MESSWERT_EXPECTED": "MESSWERT_RECEIVED",
+}
+TIME_LIMIT = timedelta(minutes=15)
+
+
+def first_versions(scenario: Scenario) -> list[dict[str, Any]]:
+    """A later copy with the same id has no effect, whether it is identical or contradicts the first."""
+    known: dict[tuple[str, str], dict[str, Any]] = {}
+    for delivery in sorted(scenario.deliveries, key=lambda d: d.available_at):
+        known.setdefault((delivery.source, delivery.event["event_id"]), delivery.event)
+    return sorted(known.values(), key=lambda event: str(event["occurred_at"]))
+
+
+def message_statuses(data: Dataset) -> dict[str, int]:
+    last: dict[tuple[str, str], str] = {}
+    for scenario in data.scenarios:
+        for event in first_versions(scenario):
+            if event.get("message_id"):
+                last[event["source_id"], event["message_id"]] = event["technical_status"]
+    return dict(sorted(Counter(last.values()).items()))
+
+
+def replies(data: Dataset) -> tuple[list[str], list[str]]:
+    """Processes whose reply is overdue now, and those with any wait longer than the limit."""
+    overdue, violated = set(), set()
+    for scenario in data.scenarios:
+        events = first_versions(scenario)
+        for request in events:
+            process, answer = request.get("process_id"), REPLY_TO.get(request["step"])
+            if not process or not answer or request["technical_status"] in ("FAILED", "RETRY"):
+                continue
+            if scenario.processes[process] == "UNKNOWN":
+                continue  # the source cannot be read, so nobody knows whether a reply is missing
+            start = datetime.fromisoformat(request["occurred_at"])
+            later = [
+                datetime.fromisoformat(event["occurred_at"])
+                for event in events
+                if (event["step"], event.get("operation_id")) == (answer, request["operation_id"])
+                and event["occurred_at"] >= request["occurred_at"]
+            ]
+            if min(later, default=AS_OF) - start >= TIME_LIMIT:
+                violated.add(process)
+                if not later:
+                    overdue.add(process)
+    return sorted(overdue), sorted(violated)
+
+
 def expected(data: Dataset) -> dict[str, Any]:
     """Derived only from the scenario specifications, never from the monitor under test."""
     problems = [s for s in data.scenarios if s.code]
     partners = Counter(p["role"] for p in PARTNERS)
+    overdue, violated = replies(data)
     return {
         "generated_by": "python -m simulator.dataset",
         "profile": data.profile,
@@ -94,7 +147,14 @@ def expected(data: Dataset) -> dict[str, Any]:
             "problem_codes": len({s.code for s in problems}),
         },
         "processes": {pid: status for s in data.scenarios for pid, status in s.processes.items()},
-        "incidents": [{"scenario": s.id, **asdict(i)} for s in data.scenarios for i in s.incidents],
+        "incidents": [
+            {"scenario": s.id, **asdict(i), "owner_team": OWNER_TEAMS[i.code]}
+            for s in data.scenarios
+            for i in s.incidents
+        ],
+        "message_statuses": message_statuses(data),
+        "overdue_replies": overdue,
+        "violated_deadlines": violated,
         "unassigned": sorted(e for s in data.scenarios for e in s.unassigned),
         "quarantined": sorted(e for s in data.scenarios for e in s.quarantined),
         "redelivered": sorted(e for s in data.scenarios for e in s.redelivered),

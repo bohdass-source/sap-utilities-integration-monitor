@@ -1,6 +1,6 @@
 """Local search over runbooks, the de-identified archive and closed incidents of the same workspace.
 
-Scope and time are filtered before ranking: no other tenant, no future decision, not the current case.
+Scope and time are filtered before ranking: no other tenant or team, no future decision, not the current case.
 """
 
 import uuid
@@ -8,14 +8,17 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, and_, any_, func, intersect, literal, select
+from sqlalchemy import ColumnElement, and_, any_, cast, func, intersect, literal, select
+from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.domain.enums import IncidentStatus
+from app.domain.enums import IncidentStatus, ResolutionKind
 from app.persistence.models import HistoricalIncident, Incident, Runbook
+from app.services.queries import Scope
 
 CANDIDATES = 20
+SOLVED_DE = "Die Ursache wurde behoben. Die dokumentierte Lösung steht in der Störung."
 # Both limits decide when "no runbook" is the honest answer. They were chosen on the calibration part of
 # fixtures/eval/runbook_questions.json; docs/ai.md reports the result on the other part.
 MIN_COVERAGE = 1 / 3  # share of the words of the question that must occur in the runbook
@@ -32,8 +35,20 @@ class Hit:
     score: float
 
 
+async def valid_runbook(session: AsyncSession, code: str, as_of: datetime) -> Runbook | None:
+    return await session.scalar(
+        select(Runbook)
+        .where(Runbook.code == code, Runbook.valid_from <= as_of)
+        .order_by(Runbook.version.desc())
+        .limit(1)
+    )
+
+
 async def _tsquery(session: AsyncSession, text: str) -> str:
-    """German full-text query in which any matching word counts; ranking prefers documents with more."""
+    """German full-text query in which any matching word counts; ranking prefers documents with more.
+
+    The words are stemmed already. The result must be cast and not parsed, which would stem them again.
+    """
     parsed = await session.scalar(select(func.plainto_tsquery("german", text)))
     return str(parsed or "").replace("&", "|").replace("<->", "|")
 
@@ -79,7 +94,7 @@ async def _by_text(session: AsyncSession, text: str, valid: ColumnElement[bool])
     query = await _tsquery(session, text)
     if not query:
         return []
-    parsed = func.to_tsquery("german", query)
+    parsed = cast(query, TSQUERY)
     words = func.tsvector_to_array(func.to_tsvector("german", text))
     shared = func.array(
         intersect(
@@ -115,7 +130,7 @@ async def _by_meaning(
 
 async def search_similar(
     session: AsyncSession,
-    workspace_id: uuid.UUID,
+    scope: Scope,
     text: str,
     *,
     as_of: datetime,
@@ -128,28 +143,27 @@ async def search_similar(
         closed = await session.scalars(
             select(Incident)
             .where(
-                Incident.workspace_id == workspace_id,
+                scope.incidents(),
                 Incident.rule_code == rule_code,
                 Incident.status == IncidentStatus.CLOSED,
+                Incident.resolution_kind == ResolutionKind.FIXED,
                 Incident.ended_at <= as_of,
                 Incident.id != (exclude or uuid.UUID(int=0)),
             )
             .order_by(Incident.ended_at.desc())
             .limit(limit)
         )
-        hits = [
-            Hit("INCIDENT", i.incident_key, i.title, _shorten(i.resolution_text or ""), None, 1.0)
-            for i in closed
-        ]
+        # The resolution is free text of a person. It may name people, so it is not quoted here.
+        hits = [Hit("INCIDENT", i.incident_key, i.title, SOLVED_DE, None, 1.0) for i in closed]
     query = await _tsquery(session, text)
     if len(hits) < limit and query:
-        parsed = func.to_tsquery("german", query)
+        parsed = cast(query, TSQUERY)
         rank = func.ts_rank_cd(HistoricalIncident.search, parsed, 1)
         same_code = HistoricalIncident.rule_code == (rule_code or "")
         rows = await session.execute(
             select(HistoricalIncident, rank)
             .where(
-                HistoricalIncident.workspace_id == workspace_id,
+                HistoricalIncident.workspace_id == scope.workspace_id,
                 HistoricalIncident.closed_at <= as_of,
                 # A shared word is not similarity: with a known cause only the same cause counts.
                 same_code if rule_code else HistoricalIncident.search.bool_op("@@")(parsed),

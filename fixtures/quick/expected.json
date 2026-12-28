@@ -40,7 +40,8 @@
    "priority": "HOCH",
    "process_id": "PROC-2026-00482",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Marktkommunikation"
   },
   {
    "scenario": "S02",
@@ -52,7 +53,8 @@
    "priority": "MITTEL",
    "process_id": "PROC-2026-00102",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Prozessmanagement"
   },
   {
    "scenario": "S04",
@@ -64,7 +66,8 @@
    "priority": "MITTEL",
    "process_id": "PROC-2026-00104",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Datenmanagement"
   },
   {
    "scenario": "S06",
@@ -76,7 +79,8 @@
    "priority": "KRITISCH",
    "process_id": null,
    "source_id": "sim-msb-02",
-   "affected": 1
+   "affected": 1,
+   "owner_team": "IT-Betrieb"
   },
   {
    "scenario": "S07",
@@ -88,7 +92,8 @@
    "priority": "HOCH",
    "process_id": "PROC-2026-00107",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Datenmanagement"
   },
   {
    "scenario": "S08",
@@ -100,7 +105,8 @@
    "priority": "MITTEL",
    "process_id": "PROC-2026-00108",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Prozessmanagement"
   },
   {
    "scenario": "S09",
@@ -112,7 +118,8 @@
    "priority": "MITTEL",
    "process_id": "PROC-2026-00109",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Marktkommunikation"
   },
   {
    "scenario": "S12",
@@ -124,7 +131,8 @@
    "priority": "MITTEL",
    "process_id": "PROC-2026-00112",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Datenmanagement"
   },
   {
    "scenario": "S12",
@@ -136,8 +144,20 @@
    "priority": "MITTEL",
    "process_id": "PROC-2026-00112",
    "source_id": null,
-   "affected": 0
+   "affected": 0,
+   "owner_team": "Datenmanagement"
   }
+ ],
+ "message_statuses": {
+  "COMPLETED": 28,
+  "FAILED": 7
+ },
+ "overdue_replies": [
+  "PROC-2026-00102"
+ ],
+ "violated_deadlines": [
+  "PROC-2026-00102",
+  "PROC-2026-00108"
  ],
  "unassigned": [
   "EV-S11-01"

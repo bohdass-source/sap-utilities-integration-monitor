@@ -5,14 +5,14 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select, true
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.demo import fetch_manifest, simulator_client
 from app.core.clock import system_now
 from app.core.config import get_settings
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.domain.enums import (
     ACTIVE_INCIDENT_STATUSES,
     CollectionState,
@@ -21,7 +21,7 @@ from app.domain.enums import (
     Role,
     Team,
 )
-from app.persistence.db import transaction
+from app.persistence.db import get_engine, transaction
 from app.persistence.models import (
     Incident,
     Interface,
@@ -55,6 +55,18 @@ NAMES = {
 
 
 async def seed(profile: str, seed_value: int, workspace_key: str, drain: Drain) -> str:
+    """Two runs for the same workspace follow each other. The second one then finds everything done."""
+    async with get_engine().connect() as connection:
+        lock = await connection.execution_options(isolation_level="AUTOCOMMIT")
+        key = func.hashtextextended(f"seed:{workspace_key}", 0)
+        await lock.execute(select(func.pg_advisory_lock(key)))
+        try:
+            return await _seed(profile, seed_value, workspace_key, drain)
+        finally:
+            await lock.execute(select(func.pg_advisory_unlock(key)))
+
+
+async def _seed(profile: str, seed_value: int, workspace_key: str, drain: Drain) -> str:
     settings = get_settings()
     if not settings.demo_mode:
         raise RuntimeError("demo seeding is disabled outside demo mode")
@@ -68,17 +80,21 @@ async def seed(profile: str, seed_value: int, workspace_key: str, drain: Drain) 
         await load_runbooks(session)
         await load_archive(session, workspace.id)
         repeated = workspace.seeded_at is not None
+        reached = workspace.demo_now
+        if profile == "live":
+            # The adapter delivers what happens after this time, so it is needed before the first read.
+            workspace.seeded_at = workspace.seeded_at or system_now()
 
     if repeated or profile == "live":
         await _collect(workspace.id, None)
         await drain(workspace.id)
-        async with transaction() as session:
-            row = await session.get_one(Workspace, workspace.id)
-            row.seeded_at = row.seeded_at or system_now()
         return "ALREADY_SEEDED" if repeated else "SEEDED"
 
     for phase in manifest["phases"]:
-        await _collect(workspace.id, datetime.fromisoformat(phase["as_of"]))
+        as_of = datetime.fromisoformat(phase["as_of"])
+        if reached and as_of < reached:
+            continue  # an interrupted run got further; its decisions must not be taken a second time
+        await _collect(workspace.id, as_of)
         await drain(workspace.id)
         await _apply_actions(workspace.id, phase["actions"])
         await drain(workspace.id)
@@ -105,7 +121,6 @@ async def _workspace(
         profile=profile,
         seed=seed_value,
         demo_releases=[],
-        seeded_at=system_now() if live else None,
     )
     session.add(workspace)
     await session.flush()
@@ -198,8 +213,8 @@ async def _users(session: AsyncSession, workspace: Workspace) -> None:
     prefix = "nord-" if workspace.profile == "isolated" else ""
     for username, display_name, role, team in DEMO_USERS:
         name = f"{prefix}{username}"
-        user_id = await session.scalar(select(User.id).where(User.username == name))
-        if user_id is None:
+        user = await session.scalar(select(User).where(User.username == name))
+        if user is None:
             user = User(
                 id=uuid.uuid4(),
                 username=name,
@@ -208,13 +223,15 @@ async def _users(session: AsyncSession, workspace: Workspace) -> None:
             )
             session.add(user)
             await session.flush()
-            user_id = user.id
+        elif user.display_name == display_name and not verify_password(user.password_hash, password):
+            # The password in .env was changed. An account of a real person has another display name.
+            user.password_hash = hash_password(password)
         await session.execute(
             insert(Membership)
             .values(
                 id=uuid.uuid4(),
                 workspace_id=workspace.id,
-                user_id=user_id,
+                user_id=user.id,
                 role=role,
                 team=team,
                 version=1,
@@ -228,8 +245,10 @@ async def _collect(workspace_id: uuid.UUID, as_of: datetime | None) -> None:
         workspace = await session.get_one(Workspace, workspace_id)
         if as_of is not None and workspace.demo_now is not None:
             workspace.demo_now = max(workspace.demo_now, as_of)
-        # A repeated seed (as_of is None) leaves known outages alone instead of adding failed attempts.
-        readable = Source.last_error_code.is_(None) if as_of is None else true()
+        # A repeated seed leaves known outages alone instead of adding failed attempts.
+        readable: ColumnElement[bool] = Source.last_error_code.is_(None)
+        if as_of is not None:
+            readable = or_(readable, Source.last_attempt_at < as_of)
         for source in await session.scalars(
             select(Source).where(Source.workspace_id == workspace_id, Source.adapter == "demo", readable)
         ):

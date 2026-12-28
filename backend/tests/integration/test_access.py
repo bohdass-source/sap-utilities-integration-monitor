@@ -54,7 +54,7 @@ COMMANDS: list[tuple[str, str, dict[str, Any] | None, set[str]]] = [
         {"admin", "beratung"},
     ),
     (f"/users/{SOME_ID}", "PATCH", {"role": "AUDITOR", "is_active": True, **FAR}, {"admin"}),
-    ("/demo/scenarios/UNKNOWN/advance", "POST", None, {"admin"}),
+    ("/demo/scenarios/UNKNOWN/advance", "POST", {"expected_step": 1}, {"admin"}),
 ]
 
 

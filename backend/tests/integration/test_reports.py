@@ -95,7 +95,9 @@ async def test_old_report_does_not_change(seed_quick: Seed, login: Login) -> Non
     workspace = await seed_quick()
     support, admin = await login("support", workspace), await login("admin", workspace)
     report, before = await create(support, "csv")
-    assert (await admin.command("POST", "/demo/scenarios/MAIN/advance")).status_code == 200
+    assert (
+        await admin.command("POST", "/demo/scenarios/MAIN/advance", {"expected_step": 1})
+    ).status_code == 200
     await drain()
     assert (await support.get(f"/reports/{report['id']}/download")).content == before
 

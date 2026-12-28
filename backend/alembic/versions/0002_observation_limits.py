@@ -60,6 +60,7 @@ def upgrade() -> None:
         "reports",
         sa.Column("recorded_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     )
+    op.execute("UPDATE reports SET recorded_at = created_at")
     op.execute(TRUNCATE_TRIGGER)
 
 

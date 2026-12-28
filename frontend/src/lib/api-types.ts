@@ -336,6 +336,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rejected/{entry_id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge Rejected
+         * @description Somebody checked the entry in the source system. Deadlines behind it can be judged again.
+         */
+        post: operations["acknowledge_rejected_api_v1_rejected__entry_id__acknowledge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/observations/unlinked": {
         parameters: {
             query?: never;
@@ -777,6 +797,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcknowledgeIn */
+        AcknowledgeIn: {
+            /** Reason */
+            reason: string;
+        };
+        /** AdvanceIn */
+        AdvanceIn: {
+            /** Expected Step */
+            expected_step: number;
+        };
         /** AnalysisOut */
         AnalysisOut: {
             /**
@@ -1322,6 +1352,8 @@ export interface components {
             source_retry_count: number;
             /** Affected Count */
             affected_count: number;
+            /** Assignee Id */
+            assignee_id: string | null;
             /**
              * Opened At
              * Format: date-time
@@ -1392,9 +1424,9 @@ export interface components {
             /** Name */
             name: string;
             /** Sender Role */
-            sender_role: string;
+            sender_role: string | null;
             /** Receiver Role */
-            receiver_role: string;
+            receiver_role: string | null;
             /** Source */
             source: string;
             /** Source Name */
@@ -1424,6 +1456,10 @@ export interface components {
             items: components["schemas"]["InterfaceItem"][];
             /** Connectors */
             connectors: components["schemas"]["ConnectorState"][];
+            /** Rejected */
+            rejected: components["schemas"]["RejectedOut"][];
+            /** Rejected Total */
+            rejected_total: number;
             /** Dead Jobs */
             dead_jobs: number;
             /** Pending Jobs */
@@ -1901,6 +1937,33 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * RejectedOut
+         * @description An entry that was read but could not be interpreted. Its content is not stored.
+         */
+        RejectedOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Source */
+            source: string;
+            /** Reference */
+            reference: string;
+            /** Error */
+            error: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
         /** ReleaseOut */
         ReleaseOut: {
             /** Scenario */
@@ -1965,6 +2028,8 @@ export interface components {
             created_at: string;
             /** Created By */
             created_by: string;
+            /** Team Scope */
+            team_scope: string | null;
             /** Sha256 */
             sha256: string;
         };
@@ -2902,6 +2967,44 @@ export interface operations {
             };
         };
     };
+    acknowledge_rejected_api_v1_rejected__entry_id__acknowledge_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+                "x-csrf-token"?: string;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandOut"];
+                };
+            };
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     unlinked_api_v1_observations_unlinked_get: {
         parameters: {
             query?: {
@@ -3810,7 +3913,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvanceIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

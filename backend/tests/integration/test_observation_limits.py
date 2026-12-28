@@ -119,7 +119,10 @@ async def test_reply_that_cannot_be_processed_keeps_the_deadline_undecided(
     await push(client, feed, request(feed, "EV-2", at="12:10") | other)
     await push(client, feed, reply(feed, at="12:12", **other))
     async with transaction() as session:
-        poison = str(await session.scalar(select(InboxEvent.id).where(InboxEvent.event_id == "EV-R")))
+        event = select(InboxEvent.id).where(
+            InboxEvent.workspace_id == feed.workspace_id, InboxEvent.event_id == "EV-R"
+        )
+        poison = str(await session.scalar(event))
     original = processing.process_payloads
 
     async def broken(session: Any, workspace_id: Any, payloads: Any) -> Any:

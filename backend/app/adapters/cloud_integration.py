@@ -8,7 +8,7 @@ status of the partner. Those fields stay empty instead of being guessed. See doc
 import re
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import SplitResult, urljoin, urlsplit
 
 import httpx
 
@@ -108,7 +108,7 @@ class CloudIntegrationLogReader:
         """The credentials go with every request, so a link may only lead to the same resource again."""
         base = str(self.client.base_url)
         target, own = urlsplit(urljoin(base, str(link))), urlsplit(urljoin(base, RESOURCE))
-        if (target.scheme, target.netloc, target.path) != (own.scheme, own.netloc, own.path):
+        if "@" in target.netloc or _origin(target) != _origin(own) or target.path != own.path:
             raise FetchError("UNTRUSTED_NEXT_LINK", 200)
         return target.geturl()
 
@@ -134,6 +134,15 @@ class CloudIntegrationLogReader:
                 "raw_status": raw[:60],
             },
         )
+
+
+def _origin(url: SplitResult) -> tuple[str, str | None, int | None]:
+    """The default port and capital letters in the host name make no difference."""
+    try:
+        port = url.port
+    except ValueError as error:
+        raise FetchError("UNTRUSTED_NEXT_LINK", 200) from error
+    return url.scheme, url.hostname, port or {"https": 443, "http": 80}.get(url.scheme)
 
 
 def _milliseconds(value: object) -> int:

@@ -8,8 +8,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.domain.enums import LinkState
+from app.domain.enums import DeadlineState, LinkState
 from app.persistence.models import (
+    Deadline,
     InboxEvent,
     Incident,
     IncidentAffected,
@@ -23,13 +24,17 @@ from app.persistence.models import (
     Source,
 )
 
-IncidentRow = tuple[str, str, int, str, bool, int, str, int]
+IncidentRow = tuple[str, str, int, str, bool, int, str, int, str]
 
 
 async def snapshot(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, Any]:
     async def count(model: Any, *where: Any) -> int:
         statement = select(func.count()).select_from(model).where(model.workspace_id == workspace_id, *where)
         return await session.scalar(statement) or 0
+
+    async def waits(*where: Any) -> list[str]:
+        statement = select(Process.process_key).join(Deadline, Deadline.process_id == Process.id).distinct()
+        return sorted(await session.scalars(statement.where(Process.workspace_id == workspace_id, *where)))
 
     affected = (
         select(func.count())
@@ -60,6 +65,17 @@ async def snapshot(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, 
                 )
             )
         },
+        "message_statuses": {
+            status: number
+            for status, number in await session.execute(
+                select(Message.technical_status, func.count())
+                .where(Message.workspace_id == workspace_id)
+                .group_by(Message.technical_status)
+                .order_by(Message.technical_status)
+            )
+        },
+        "overdue_replies": await waits(Deadline.state == DeadlineState.BREACHED),
+        "violated_deadlines": await waits(Deadline.breached_at.is_not(None)),
         "incidents": sorted(
             (
                 process_key or source_key,
@@ -70,6 +86,7 @@ async def snapshot(session: AsyncSession, workspace_id: uuid.UUID) -> dict[str, 
                 incident.occurrence_count,
                 incident.priority,
                 affected_count,
+                incident.owner_team,
             )
             for incident, process_key, source_key, affected_count in incident_rows
         ),
@@ -121,6 +138,7 @@ def compare(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
             i["occurrences"],
             i["priority"],
             i["affected"],
+            i["owner_team"],
         )
         for i in expected["incidents"]
     )
@@ -129,7 +147,8 @@ def compare(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
     differences += [f"incident not expected: {row}" for row in got_rows if row not in wanted]
     if len(wanted) != len(got_rows):
         differences.append(f"incident count: expected {len(wanted)}, got {len(got_rows)}")
-    for key in ("unassigned", "quarantined", "redelivered"):
+    lists = ("unassigned", "quarantined", "redelivered", "overdue_replies", "violated_deadlines")
+    for key in (*lists, "message_statuses"):
         if expected[key] != actual[key]:
             differences.append(f"{key}: expected {expected[key]}, got {actual[key]}")
     if actual["primary_notifications"] != len(wanted):

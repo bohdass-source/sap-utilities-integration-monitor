@@ -46,6 +46,11 @@ def setup_logging(level: str) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
+    for name in ("uvicorn", "uvicorn.error"):
+        # Their own handlers would print a traceback with its message past the formatter above.
+        server = logging.getLogger(name)
+        server.handlers.clear()
+        server.propagate = True
     for name in ("uvicorn.access", "httpx", "httpcore"):
         logging.getLogger(name).setLevel(logging.WARNING)
 

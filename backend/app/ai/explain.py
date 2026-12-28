@@ -1,5 +1,6 @@
 """Explanations. The rule template always works; a language model is optional and strictly checked."""
 
+import asyncio
 import logging
 import re
 import time
@@ -18,6 +19,7 @@ from app.core import metrics
 from app.core.logging import log
 from app.domain.events import redact_text
 from app.persistence.models import Explanation, Incident
+from app.services.queries import Scope
 
 logger = logging.getLogger(__name__)
 PROMPT_VERSION = "2026-01"
@@ -39,12 +41,24 @@ _INTENTS = (
 )
 
 
-_IDENTIFIER = re.compile(r"\b(?=[\w./:-]*\d)[A-Za-z]+(?:[-_][A-Za-z0-9]+)+\b")
+_UUID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", re.I)
+_IDENTIFIER = re.compile(r"\b(?=[\w./:#-]*\d)[A-Za-z]+(?:[-_:/#.][A-Za-z0-9]+)+\b")
+_WHY = re.compile(r"^\W*(warum|wieso|weshalb)\b", re.I)
+# An external service gets this sentence instead of the typed question, which may name people.
+NEUTRAL_QUESTIONS = {
+    "SIMILAR": "Welche ähnlichen Fälle wurden bereits gelöst?",
+    "RETRY": "Ist eine Wiederholung sinnvoll?",
+    "WAITING": "Welche Nachricht fehlt?",
+    "CAUSE": "Was ist die wahrscheinliche Ursache?",
+    None: "Was ist über diesen Fall bekannt?",
+}
+# A waiting request keeps its database connection, so only a few may wait for a model at the same time.
+_model_slots = asyncio.Semaphore(3)
 
 
 def anonymize(text: str) -> str:
     """Free text for a model: no credentials, contacts, metering numbers or identifiers of this system."""
-    return _IDENTIFIER.sub("[ID entfernt]", redact_text(text) or "")
+    return _IDENTIFIER.sub("[ID entfernt]", _UUID.sub("[ID entfernt]", redact_text(text) or ""))
 
 
 def questions_for(process_type: str | None) -> list[str]:
@@ -54,13 +68,17 @@ def questions_for(process_type: str | None) -> list[str]:
 
 
 def intent_of(question: str) -> str | None:
-    return next((name for name, pattern in _INTENTS if pattern.search(question)), None)
+    matches = {name for name, pattern in _INTENTS if pattern.search(question)}
+    if _WHY.match(question) and "RETRY" not in matches:
+        return "CAUSE"
+    return next((name for name, _ in _INTENTS if name in matches), None)
 
 
 async def explain(
     session: AsyncSession,
     incident: Incident,
     *,
+    scope: Scope,
     question: str,
     use_model: bool,
     user_id: uuid.UUID,
@@ -71,7 +89,7 @@ async def explain(
     text = f"{case.rule.title_de} {case.rule.finding_de} {question}"
     runbooks = await search_runbooks(session, text, as_of=now, rule_code=case.rule.code)
     similar = await search_similar(
-        session, incident.workspace_id, text, as_of=now, rule_code=case.rule.code, exclude=incident.id
+        session, scope, text, as_of=now, rule_code=case.rule.code, exclude=incident.id
     )
     primary = [hit.id for hit in runbooks if hit.id == case.rule.runbook_id]
     output = ExplanationOut(
@@ -90,14 +108,18 @@ async def explain(
         provider = build_provider()
         if provider is None:
             fallback = "PROVIDER_NOT_CONFIGURED"
+        elif _model_slots.locked():
+            fallback = "MODEL_BUSY"
         else:
             provider_name, model = provider.name, provider.model
             try:
-                draft, generation = await _ask_model(provider, case, runbooks, question)
+                async with _model_slots:
+                    draft, generation = await _ask_model(provider, case, runbooks, question)
                 output = output.model_copy(
                     update={
                         "mode": "model",
-                        "hypothesis_de": draft.hypothesis_de,
+                        # Without enough facts the cause stays unknown, whatever a model suggests.
+                        "hypothesis_de": draft.hypothesis_de if case.hypothesis else None,
                         "next_steps_de": draft.next_steps_de,
                         "evidence_ids": draft.evidence_ids,
                         "runbook_ids": draft.runbook_ids,
@@ -164,8 +186,9 @@ def _answer(question: str, case: CaseFacts, similar: list[Hit], output: Explanat
     if intent == "SIMILAR":
         if not similar:
             return "Es gibt keinen dokumentierten gelösten Fall, der dazu passt."
-        listed = "; ".join(f"{hit.id}: {hit.excerpt}" for hit in similar)
-        return f"{len(similar)} gelöste Fälle passen dazu. {listed}"
+        listed = "; ".join(f"{hit.id}: {hit.title}. {hit.excerpt}" for hit in similar)
+        count = "Ein gelöster Fall passt" if len(similar) == 1 else f"{len(similar)} gelöste Fälle passen"
+        return f"{count} dazu. {listed}"
     if intent == "CAUSE":
         cause = output.hypothesis_de or "Die Ursache ist unbekannt."
         return " ".join([*case.facts[:2], cause])
@@ -184,7 +207,7 @@ async def _ask_model(
     runbooks = [hit for hit in runbooks if hit.id == case.rule.runbook_id] or runbooks
     allowed_runbooks = {hit.id for hit in runbooks}
     payload = {
-        "frage": anonymize(question),
+        "frage": NEUTRAL_QUESTIONS[intent_of(question)] if provider.external else anonymize(question),
         "prozessart": case.process_type,
         "fehlerart": case.rule.category,
         "fakten": [anonymize(fact) for fact in case.facts],

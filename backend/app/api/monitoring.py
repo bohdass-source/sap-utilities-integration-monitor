@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import views
@@ -10,6 +10,7 @@ from app.api.commands import IdempotencyHeader, run_once
 from app.api.db import DbSession
 from app.api.demo import next_release
 from app.api.schemas import (
+    AcknowledgeIn,
     AnalysisOut,
     AttemptOut,
     CauseRow,
@@ -31,6 +32,7 @@ from app.api.schemas import (
     ProcessPage,
     QuarantineOut,
     Ref,
+    RejectedOut,
     Series,
     SourceState,
     StepOut,
@@ -41,7 +43,7 @@ from app.auth.principal import CurrentPrincipal, Principal, allow, allow_change
 from app.core.clock import workspace_now
 from app.core.config import get_settings
 from app.domain.catalog import get_rule, load_catalog
-from app.domain.enums import CollectionState, LinkState, ProcessType, Role, Team
+from app.domain.enums import LinkState, ProcessType, Role, Team
 from app.domain.errors import Conflict, NotFound
 from app.domain.steps import step_label
 from app.persistence.models import (
@@ -58,10 +60,11 @@ from app.persistence.models import (
     Process,
     ProcessStep,
     Quarantine,
+    RejectedEntry,
     Source,
     Workspace,
 )
-from app.services import audit, jobs, processing, queries
+from app.services import processing, queries, sources
 from app.services.freshness import freshness
 from app.services.queries import ACTIVE, FilterQuery, Filters, ListQuery, Scope
 
@@ -105,12 +108,12 @@ async def overview(f: FilterQuery, session: DbSession, principal: CurrentPrincip
         .order_by(queries.priority_rank, Incident.opened_at, Incident.id)
         .limit(10)
     )
-    sources = select(Source).where(Source.workspace_id == workspace.id).order_by(Source.source_key)
+    source_rows = select(Source).where(Source.workspace_id == workspace.id).order_by(Source.source_key)
     if scope.team is not None:
         visible = queries.processes(Filters(), scope, Process.source_id)
-        sources = sources.where(Source.id.in_(visible))
+        source_rows = source_rows.where(Source.id.in_(visible))
     if f.source:
-        sources = sources.where(Source.source_key == f.source)
+        source_rows = source_rows.where(Source.source_key == f.source)
     return OverviewOut(
         as_of=now,
         figures=Figures.model_validate(await queries.figures(session, f, scope)),
@@ -123,7 +126,7 @@ async def overview(f: FilterQuery, session: DbSession, principal: CurrentPrincip
                 last_success_at=s.last_success_at,
                 last_error_code=s.last_error_code,
             )
-            for s in await session.scalars(sources)
+            for s in await session.scalars(source_rows)
         ],
         queue=[views.incident_item(row) for row in queue],
     )
@@ -158,11 +161,10 @@ async def list_messages(f: ListQuery, session: DbSession, principal: CurrentPrin
 async def get_message(
     message_id: uuid.UUID, session: DbSession, principal: CurrentPrincipal
 ) -> MessageDetail:
+    scope = Scope.of(principal)
     row = (
         await session.execute(
-            queries.messages(Filters(), Scope.of(principal), *views.MESSAGE_COLUMNS).where(
-                Message.id == message_id
-            )
+            queries.messages(Filters(), scope, *views.MESSAGE_COLUMNS).where(Message.id == message_id)
         )
     ).first()
     if row is None:
@@ -175,6 +177,10 @@ async def get_message(
             Observation.workspace_id == message.workspace_id,
             Observation.source_id == message.source_id,
             Observation.message_id == message.message_id,
+            # A collective message can carry events of a process that this user may not see.
+            true()
+            if scope.team is None
+            else and_(Observation.process_id.is_not(None), scope.processes(Observation.process_id)),
         ),
     )
 
@@ -184,7 +190,7 @@ async def list_processes(f: ListQuery, session: DbSession, principal: CurrentPri
     scope, workspace = Scope.of(principal), await _workspace(session, principal)
     rows, total = await queries.page(
         session,
-        queries.processes(f, scope, *views.PROCESS_COLUMNS),
+        queries.processes(f, scope, *views.process_columns(scope)),
         f,
         {
             "last_event_at": Process.last_event_at,
@@ -211,7 +217,7 @@ async def get_process(process_id: str, session: DbSession, principal: CurrentPri
     now = workspace_now(workspace)
     row = (
         await session.execute(
-            queries.processes(Filters(), scope, *views.PROCESS_COLUMNS).where(Process.id == process.id)
+            queries.processes(Filters(), scope, *views.process_columns(scope)).where(Process.id == process.id)
         )
     ).one()
     error_text = await session.scalar(
@@ -403,8 +409,26 @@ async def list_interfaces(
             .group_by(Job.status)
         )
     }
+    unreadable = select(RejectedEntry, Source.source_key).join(Source, Source.id == RejectedEntry.source_id)
+    unreadable = unreadable.where(
+        RejectedEntry.workspace_id == workspace.id, RejectedEntry.acknowledged_at.is_(None)
+    )
     return InterfaceList(
         items=await _interface_items(session, workspace),
+        rejected=[
+            RejectedOut(
+                id=entry.id,
+                source=source,
+                reference=entry.reference,
+                error=entry.error,
+                occurred_at=entry.occurred_at,
+                recorded_at=entry.recorded_at,
+            )
+            for entry, source in await session.execute(
+                unreadable.order_by(RejectedEntry.occurred_at, RejectedEntry.id).limit(100)
+            )
+        ],
+        rejected_total=await queries.count(session, unreadable),
         connectors=[
             ConnectorState(
                 name="SAP Cloud Integration, Message Processing Logs",
@@ -462,24 +486,44 @@ async def refresh_interface(
         )
         if source is None:
             raise NotFound("Schnittstelle")
-        if source.collection_state == CollectionState.NOT_CONFIGURED or source.adapter in ("push", "jsonl"):
-            raise Conflict("NOT_READABLE", "Diese Quelle kann nicht aktiv gelesen werden.")
         workspace = await _workspace(session, principal)
-        source.collection_state = CollectionState.ACTIVE
-        await jobs.enqueue_collect(session, source)
-        audit.record(
-            session,
-            workspace.id,
-            principal.actor,
-            "source.reread_requested",
-            "source",
-            source.source_key,
-            workspace_now(workspace),
-        )
+        await sources.request_reading(session, workspace, source, principal.actor)
         return {"id": str(interface_id)}
 
     return CommandOut.model_validate(
         await run_once(session, principal, key, f"refresh:{interface_id}", None, action)
+    )
+
+
+@router.post("/rejected/{entry_id}/acknowledge")
+async def acknowledge_rejected(
+    entry_id: uuid.UUID,
+    body: AcknowledgeIn,
+    session: DbSession,
+    key: IdempotencyHeader,
+    principal: Annotated[Principal, Depends(allow_change(Role.ADMIN, Role.SAP_CONSULTANT, Role.IT_SUPPORT))],
+) -> CommandOut:
+    """Somebody checked the entry in the source system. Deadlines behind it can be judged again."""
+
+    async def action() -> dict[str, Any]:
+        entry = await session.scalar(
+            select(RejectedEntry).where(
+                RejectedEntry.id == entry_id, RejectedEntry.workspace_id == principal.workspace_id
+            )
+        )
+        if entry is None:
+            raise NotFound("Eintrag")
+        workspace = await _workspace(session, principal)
+        source = await session.get_one(Source, entry.source_id)
+        done = await sources.accept_rejected(
+            session, workspace, source, [entry.reference], principal.actor, body.reason
+        )
+        if not done:
+            raise Conflict("ALREADY_ACKNOWLEDGED", "Der Eintrag wurde bereits geprüft.")
+        return {"id": str(entry_id)}
+
+    return CommandOut.model_validate(
+        await run_once(session, principal, key, f"rejected:{entry_id}", body, action)
     )
 
 

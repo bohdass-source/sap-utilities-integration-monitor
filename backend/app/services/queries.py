@@ -8,7 +8,7 @@ from datetime import UTC, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import Query
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -19,6 +19,7 @@ from app.domain.enums import (
     ACTIVE_INCIDENT_STATUSES,
     BusinessStatus,
     DeadlineState,
+    IncidentStatus,
     MarketRole,
     Priority,
     ProcessType,
@@ -26,6 +27,7 @@ from app.domain.enums import (
     Team,
 )
 from app.domain.errors import NotFound, Unprocessable
+from app.domain.events import BusinessTime
 from app.persistence.models import (
     Deadline,
     InboxEvent,
@@ -48,24 +50,28 @@ ACTIVE = "ACTIVE"
 type Rows = Select[*tuple[Any, ...]]
 
 
+# Control characters cannot be stored or written to a spreadsheet.
+FilterText = Annotated[str, Field(pattern=r"^[^\x00-\x1f\x7f]*$")]
+
+
 class Filters(BaseModel):
     """Common filter. Time bounds are half-open: ``from`` inclusive, ``to`` exclusive."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    from_: AwareDatetime | None = Field(default=None, alias="from")
-    to: AwareDatetime | None = None
-    source: str | None = Field(default=None, max_length=120)
-    interface: str | None = Field(default=None, max_length=120)
+    from_: BusinessTime | None = Field(default=None, alias="from")
+    to: BusinessTime | None = None
+    source: FilterText | None = Field(default=None, max_length=120)
+    interface: FilterText | None = Field(default=None, max_length=120)
     team: Team | None = None
     process_type: ProcessType | None = None
-    partner: str | None = Field(default=None, max_length=120)
+    partner: FilterText | None = Field(default=None, max_length=120)
     sender: MarketRole | None = None
     receiver: MarketRole | None = None
-    status: str | None = Field(default=None, max_length=40)
+    status: FilterText | None = Field(default=None, max_length=40)
     priority: Priority | None = None
-    code: str | None = Field(default=None, max_length=60)
-    q: str | None = Field(default=None, max_length=120)
+    code: FilterText | None = Field(default=None, max_length=60)
+    q: FilterText | None = Field(default=None, max_length=120)
 
 
 class ListFilters(Filters):
@@ -122,6 +128,20 @@ def _between(column: Any, f: Filters) -> list[ColumnElement[bool]]:
     return conditions
 
 
+def belongs(process_id: Any, incident_ids: Any) -> ColumnElement[bool]:
+    """The process of an incident, or one that a source outage affects."""
+    return or_(
+        process_id.in_(select(Incident.process_id).where(Incident.id.in_(incident_ids))),
+        process_id.in_(
+            select(IncidentAffected.process_id).where(IncidentAffected.incident_id.in_(incident_ids))
+        ),
+    )
+
+
+def _team_incidents(team: str, scope: Scope) -> Any:
+    return select(Incident.id).where(scope.incidents(), Incident.owner_team == team)
+
+
 def _process_conditions(f: Filters, scope: Scope) -> list[ColumnElement[bool]]:
     where: list[ColumnElement[bool]] = [Process.workspace_id == scope.workspace_id, scope.processes()]
     if f.source:
@@ -133,7 +153,7 @@ def _process_conditions(f: Filters, scope: Scope) -> list[ColumnElement[bool]]:
     if f.partner:
         where.append(or_(Sender.partner_key == f.partner, Receiver.partner_key == f.partner))
     if f.team:
-        where.append(exists().where(Incident.process_id == Process.id, Incident.owner_team == f.team))
+        where.append(belongs(Process.id, _team_incidents(f.team, scope)))
     # Direction of the opening request, taken from the interface definition.
     if f.sender:
         where.append(Interface.sender_role == f.sender)
@@ -151,8 +171,16 @@ def _join_process(statement: Rows) -> Rows:
     )
 
 
+def _with_incident(f: Filters, scope: Scope) -> list[ColumnElement[bool]]:
+    """Processes have no code or priority of their own. The filter means the incidents behind them."""
+    if not (f.priority or f.code):
+        return []
+    wanted = f.model_copy(update={"status": None, "q": None})
+    return [belongs(Process.id, incidents(wanted, scope, Incident.id))]
+
+
 def processes(f: Filters, scope: Scope, *columns: Any) -> Rows:
-    where = _process_conditions(f, scope) + _between(Process.started_at, f)
+    where = _process_conditions(f, scope) + _between(Process.started_at, f) + _with_incident(f, scope)
     if f.status:
         where.append(Process.business_status == f.status)
     if f.q:
@@ -231,7 +259,7 @@ def messages(f: Filters, scope: Scope, *columns: Any) -> Rows:
     if f.partner:
         where.append(or_(Sender.partner_key == f.partner, Receiver.partner_key == f.partner))
     if f.team:
-        where.append(exists().where(Incident.process_id == Message.process_id, Incident.owner_team == f.team))
+        where.append(belongs(Message.process_id, _team_incidents(f.team, scope)))
     if f.sender:
         where.append(Message.sender_role == f.sender)
     if f.receiver:
@@ -272,7 +300,7 @@ OVERDUE = "OVERDUE"
 
 
 def deadlines(f: Filters, scope: Scope, *columns: Any) -> Rows:
-    where = _process_conditions(f, scope) + _between(Deadline.started_at, f)
+    where = _process_conditions(f, scope) + _between(Deadline.started_at, f) + _with_incident(f, scope)
     if f.status == VIOLATED:
         where.append(Deadline.breached_at.is_not(None))
     elif f.status == OVERDUE:
@@ -354,7 +382,7 @@ async def figures(session: AsyncSession, f: Filters, scope: Scope) -> dict[str, 
     """Definitions are documented in docs/metrics.md. ``None`` means 'Keine Daten', never 0 or 100 %.
 
     Every figure follows the same filter: incident figures directly, process and message figures
-    through ``_behind``.
+    through ``_behind``, which includes the processes that a source outage affects.
     """
     base = _common(f)
     active = incidents(f, scope, Incident.id).where(Incident.status.in_(ACTIVE_INCIDENT_STATUSES))
@@ -411,24 +439,37 @@ def _behind(statement: Rows, f: Filters, scope: Scope) -> Rows:
     """With a filter that only incidents know, keep the processes behind the matching incidents."""
     if not (f.status or f.priority or f.code or f.q):
         return statement
-    return statement.where(Process.id.in_(incidents(f, scope, Incident.process_id)))
+    return statement.where(belongs(Process.id, incidents(f, scope, Incident.id)))
 
 
 def _redeliveries(f: Filters, scope: Scope) -> Rows:
     linked = _behind(messages(_common(f), scope, Message.source_id, Message.message_id), f, scope).subquery()
+    of_message = exists().where(
+        linked.c.source_id == Observation.source_id, linked.c.message_id == Observation.message_id
+    )
+    # The message id is optional. Without one the event itself has to lie in the period.
+    any_time = _common(f).model_copy(update={"from_": None, "to": None})
+    of_process = and_(
+        Observation.message_id.is_(None),
+        Observation.process_id.in_(_behind(processes(any_time, scope, Process.id), f, scope)),
+        *_between(Observation.occurred_at, f),
+    )
     return (
         select(func.sum(InboxEvent.redelivery_count))
         .join(Observation, Observation.inbox_id == InboxEvent.id)
-        .join(
-            linked,
-            and_(linked.c.source_id == Observation.source_id, linked.c.message_id == Observation.message_id),
+        .where(
+            InboxEvent.workspace_id == scope.workspace_id,
+            InboxEvent.redelivery_count > 0,
+            or_(of_message, of_process),
         )
-        .where(InboxEvent.workspace_id == scope.workspace_id, InboxEvent.redelivery_count > 0)
     )
 
 
 async def _duration(session: AsyncSession, f: Filters, scope: Scope, end: Any) -> dict[str, Any]:
-    """Incidents opened in the period. Open intervals are counted but excluded from the percentiles."""
+    """Incidents opened in the period. Open intervals are counted but excluded from the percentiles.
+
+    An incident that was closed without this step will never reach it, so it is not open either.
+    """
     seconds = func.extract("epoch", end - Incident.opened_at)
     row = (
         await session.execute(
@@ -438,7 +479,7 @@ async def _duration(session: AsyncSession, f: Filters, scope: Scope, end: Any) -
                 func.percentile_cont(0.5).within_group(seconds),
                 func.percentile_cont(0.95).within_group(seconds),
                 func.count(end),
-                func.count() - func.count(end),
+                func.count().filter(end.is_(None), Incident.status != IncidentStatus.CLOSED),
             )
         )
     ).one()
@@ -469,12 +510,20 @@ async def message_series(session: AsyncSession, f: Filters, scope: Scope, now: d
     counted = {at.astimezone(UTC): (total, failed) for at, total, failed in rows}
     if not counted:
         return {"unit": unit, "points": []}
-    first = min(counted) if f.from_ is None else min(min(counted), _bucket_start(f.from_, unit))
+    first, last = min(counted), max(counted)
+    start = min(first, _bucket_start(f.from_, unit)) if f.from_ else first
+    end = max(last, _bucket_start(min(f.to - timedelta(microseconds=1), now) if f.to else now, unit))
+    if end - start <= MAX_SERIES:
+        # Quiet periods around the messages show as zero, so a feed that stopped is visible.
+        first, last = start, end
     points = []
-    for at in _buckets(first, max(counted), unit):
+    for at in _buckets(first, last, unit):
         total, failed = counted.get(at, (0, 0))
         points.append({"at": at, "messages": total, "failed": failed})
     return {"unit": unit, "points": points}
+
+
+MAX_SERIES = timedelta(days=400)
 
 
 def _bucket_start(at: datetime, unit: str) -> datetime:

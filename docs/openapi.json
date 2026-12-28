@@ -403,7 +403,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -420,7 +421,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -469,7 +471,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -518,7 +521,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -551,7 +555,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -568,7 +573,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -652,7 +658,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -669,7 +676,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -718,7 +726,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -767,7 +776,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -800,7 +810,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -817,7 +828,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -999,7 +1011,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1016,7 +1029,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1065,7 +1079,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1114,7 +1129,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1147,7 +1163,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1164,7 +1181,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1387,7 +1405,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1404,7 +1423,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1453,7 +1473,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1502,7 +1523,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1535,7 +1557,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1552,7 +1575,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1691,7 +1715,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1708,7 +1733,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1757,7 +1783,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1806,7 +1833,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1839,7 +1867,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -1856,7 +1885,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2031,6 +2061,83 @@
     }
    }
   },
+  "/api/v1/rejected/{entry_id}/acknowledge": {
+   "post": {
+    "tags": [
+     "Überwachung"
+    ],
+    "summary": "Acknowledge Rejected",
+    "description": "Somebody checked the entry in the source system. Deadlines behind it can be judged again.",
+    "operationId": "acknowledge_rejected_api_v1_rejected__entry_id__acknowledge_post",
+    "parameters": [
+     {
+      "name": "entry_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "format": "uuid",
+       "title": "Entry Id"
+      }
+     },
+     {
+      "name": "Idempotency-Key",
+      "in": "header",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 8,
+       "maxLength": 100,
+       "pattern": "^[A-Za-z0-9._:-]+$",
+       "title": "Idempotency-Key"
+      }
+     },
+     {
+      "name": "x-csrf-token",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 100,
+       "default": "",
+       "title": "X-Csrf-Token"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AcknowledgeIn"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CommandOut"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      },
+      "description": "Client Error"
+     }
+    }
+   }
+  },
   "/api/v1/observations/unlinked": {
    "get": {
     "tags": [
@@ -2081,7 +2188,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2098,7 +2206,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2147,7 +2256,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2196,7 +2306,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2229,7 +2340,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2246,7 +2358,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2496,7 +2609,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2513,7 +2627,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2562,7 +2677,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2611,7 +2727,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2644,7 +2761,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2661,7 +2779,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2842,7 +2961,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2859,7 +2979,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2908,7 +3029,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2957,7 +3079,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -2990,7 +3113,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -3007,7 +3131,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -3625,7 +3750,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -3642,7 +3768,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -3691,7 +3818,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -3740,7 +3868,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -3773,7 +3902,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -3790,7 +3920,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -4008,7 +4139,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -4025,7 +4157,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -4074,7 +4207,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -4123,7 +4257,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 40
+         "maxLength": 40,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -4156,7 +4291,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 60
+         "maxLength": 60,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -4173,7 +4309,8 @@
        "anyOf": [
         {
          "type": "string",
-         "maxLength": 120
+         "maxLength": 120,
+         "pattern": "^[^\\x00-\\x1f\\x7f]*$"
         },
         {
          "type": "null"
@@ -4626,6 +4763,16 @@
       }
      }
     ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AdvanceIn"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -4718,6 +4865,37 @@
  },
  "components": {
   "schemas": {
+   "AcknowledgeIn": {
+    "properties": {
+     "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 10,
+      "title": "Reason"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "reason"
+    ],
+    "title": "AcknowledgeIn"
+   },
+   "AdvanceIn": {
+    "properties": {
+     "expected_step": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Expected Step"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "expected_step"
+    ],
+    "title": "AdvanceIn"
+   },
    "AnalysisOut": {
     "properties": {
      "as_of": {
@@ -6410,6 +6588,18 @@
       "type": "integer",
       "title": "Affected Count"
      },
+     "assignee_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "uuid"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assignee Id"
+     },
      "opened_at": {
       "type": "string",
       "format": "date-time",
@@ -6460,6 +6650,7 @@
      "occurrence_count",
      "source_retry_count",
      "affected_count",
+     "assignee_id",
      "opened_at",
      "last_occurrence_at",
      "recovered_at",
@@ -6599,11 +6790,25 @@
       "title": "Name"
      },
      "sender_role": {
-      "type": "string",
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Sender Role"
      },
      "receiver_role": {
-      "type": "string",
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Receiver Role"
      },
      "source": {
@@ -6718,6 +6923,17 @@
       "type": "array",
       "title": "Connectors"
      },
+     "rejected": {
+      "items": {
+       "$ref": "#/components/schemas/RejectedOut"
+      },
+      "type": "array",
+      "title": "Rejected"
+     },
+     "rejected_total": {
+      "type": "integer",
+      "title": "Rejected Total"
+     },
      "dead_jobs": {
       "type": "integer",
       "title": "Dead Jobs"
@@ -6736,6 +6952,8 @@
     "required": [
      "items",
      "connectors",
+     "rejected",
+     "rejected_total",
      "dead_jobs",
      "pending_jobs",
      "as_of"
@@ -8152,6 +8370,48 @@
     ],
     "title": "Ref"
    },
+   "RejectedOut": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "title": "Id"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source"
+     },
+     "reference": {
+      "type": "string",
+      "title": "Reference"
+     },
+     "error": {
+      "type": "string",
+      "title": "Error"
+     },
+     "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Occurred At"
+     },
+     "recorded_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Recorded At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "source",
+     "reference",
+     "error",
+     "occurred_at",
+     "recorded_at"
+    ],
+    "title": "RejectedOut",
+    "description": "An entry that was read but could not be interpreted. Its content is not stored."
+   },
    "ReleaseOut": {
     "properties": {
      "scenario": {
@@ -8254,6 +8514,17 @@
       "type": "string",
       "title": "Created By"
      },
+     "team_scope": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Team Scope"
+     },
      "sha256": {
       "type": "string",
       "title": "Sha256"
@@ -8270,6 +8541,7 @@
      "as_of",
      "created_at",
      "created_by",
+     "team_scope",
      "sha256"
     ],
     "title": "ReportOut"

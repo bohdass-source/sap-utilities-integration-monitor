@@ -66,7 +66,7 @@ async def test_s02_breach_opens_exactly_one_incident(seed_quick: Seed, login: Lo
     before = await client.ok(f"/processes/{process}")
     assert [d["state"] for d in before["deadlines"]] == ["WARNING"]
     assert before["incidents"] == []
-    response = await client.command("POST", "/demo/scenarios/S02W/advance")
+    response = await client.command("POST", "/demo/scenarios/S02W/advance", {"expected_step": 1})
     assert response.status_code == 200, response.text
     await drain()
     await drain()
@@ -207,7 +207,9 @@ async def test_recovery_needs_the_business_confirmation(seed_quick: Seed, login:
     for target in ("ACKNOWLEDGED", "IN_PROGRESS"):
         assert (await move(support, target)).status_code == 200
     assert (await move(support, "RESOLVED")).status_code == 422
-    assert (await admin.command("POST", "/demo/scenarios/MAIN/advance")).status_code == 200
+    assert (
+        await admin.command("POST", "/demo/scenarios/MAIN/advance", {"expected_step": 1})
+    ).status_code == 200
     await drain()
     detail = await support.ok(f"/processes/{MAIN}")
     assert detail["process"]["technical_status"] == "COMPLETED"
@@ -222,7 +224,9 @@ async def test_recovery_needs_the_business_confirmation(seed_quick: Seed, login:
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "RECOVERY_NOT_OBSERVED"
 
-    assert (await admin.command("POST", "/demo/scenarios/MAIN/advance")).status_code == 200
+    assert (
+        await admin.command("POST", "/demo/scenarios/MAIN/advance", {"expected_step": 2})
+    ).status_code == 200
     await drain()
     assert (await support.ok(f"/processes/{MAIN}"))["process"]["business_status"] == "COMPLETED"
     assert (await move(support, "CLOSED", reason=reason)).status_code == 403

@@ -32,6 +32,33 @@ INTERFACES = [
     for k, n, s, a, b in _INTERFACES
 ]
 
+# Who has to act on a finding, from the problem table of the functional specification.
+OWNER_TEAMS = {
+    "MISSING_MALO_ID": "Marktkommunikation",
+    "MALO_AMBIGUOUS": "Marktkommunikation",
+    "MALO_NOT_FOUND": "Marktkommunikation",
+    "SUPPLY_START_REJECTED": "Marktkommunikation",
+    "MASTER_DATA_REJECTED": "Marktkommunikation",
+    "REPLY_MISSING_IDENT": "Prozessmanagement",
+    "REPLY_MISSING_SUPPLY_START": "Prozessmanagement",
+    "REPLY_MISSING_MASTER_DATA": "Prozessmanagement",
+    "METER_DATA_MISSING": "Prozessmanagement",
+    "METER_PROCESSING_FAILED": "Datenmanagement",
+    "METER_DATA_CONFLICT": "Datenmanagement",
+    "METER_DEVICE_UNKNOWN": "Datenmanagement",
+    "METER_PLAUSIBILITY_FAILED": "Datenmanagement",
+    "MISSING_MELO_ID": "Datenmanagement",
+    "EVENT_CONFLICT": "Datenmanagement",
+    "MAPPING_FIELD_INVALID": "Integrationsteam",
+    "MAPPING_CODE_UNKNOWN": "Integrationsteam",
+    "COLLECT_UNAVAILABLE": "Integrationsteam",
+    "PARTNER_ENDPOINT_UNAVAILABLE": "Integrationsteam",
+    "PARTNER_TIMEOUT": "Integrationsteam",
+    "COLLECT_UNAUTHORIZED": "IT-Betrieb",
+    "CERTIFICATE_EXPIRED": "IT-Betrieb",
+    "UNKNOWN_CAUSE": "IT-Support",
+}
+
 _LF = [
     "Küstenstrom Demo",
     "Nordlicht Energie",

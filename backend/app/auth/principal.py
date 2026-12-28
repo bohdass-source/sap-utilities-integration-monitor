@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, Header, Request
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.db import DbSession
@@ -36,6 +36,11 @@ class Principal:
         return Actor(self.display_name, "USER", self.user_id)
 
 
+def usable_workspace() -> ColumnElement[bool]:
+    """Demo accounts share one known password, so without demo mode their workspaces stay closed."""
+    return true() if get_settings().demo_mode else Workspace.profile.is_(None)
+
+
 async def login(
     session: AsyncSession, username: str, password: str, workspace_key: str | None
 ) -> tuple[str, Session]:
@@ -45,7 +50,7 @@ async def login(
     statement = (
         select(Membership)
         .join(Workspace, Workspace.id == Membership.workspace_id)
-        .where(Membership.user_id == user.id, Membership.is_active)
+        .where(Membership.user_id == user.id, Membership.is_active, usable_workspace())
         .order_by((Workspace.key == "quick").desc(), Workspace.key)
     )
     if workspace_key:
@@ -60,7 +65,12 @@ async def switch_workspace(session: AsyncSession, principal: Principal, key: str
     membership = await session.scalar(
         select(Membership)
         .join(Workspace, Workspace.id == Membership.workspace_id)
-        .where(Membership.user_id == principal.user_id, Membership.is_active, Workspace.key == key)
+        .where(
+            Membership.user_id == principal.user_id,
+            Membership.is_active,
+            Workspace.key == key,
+            usable_workspace(),
+        )
     )
     if membership is None:
         raise Forbidden("Für diesen Arbeitsbereich fehlt die Berechtigung.")
@@ -100,7 +110,9 @@ async def resolve(session: AsyncSession, token: str) -> Principal | None:
                 Membership,
                 (Membership.user_id == Session.user_id) & (Membership.workspace_id == Session.workspace_id),
             )
+            .join(Workspace, Workspace.id == Session.workspace_id)
             .where(
+                usable_workspace(),
                 Session.token_hash == hash_token(token),
                 Session.expires_at > system_now(),
                 Membership.is_active,
