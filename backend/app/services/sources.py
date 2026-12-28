@@ -1,18 +1,23 @@
 """Administration of event sources that are not part of a demo profile."""
 
 import uuid
+from collections.abc import Collection
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.jsonl import LineError, read_lines, resolve_import_file
+from app.adapters.registry import readable_adapters
 from app.core.clock import system_now, workspace_now
 from app.core.config import get_settings
 from app.core.security import hash_token, new_token
 from app.domain.enums import CollectionState
+from app.domain.errors import Conflict
+from app.domain.events import redact_text
 from app.persistence.db import transaction
 from app.persistence.models import Source, Workspace
-from app.services import audit
+from app.services import audit, jobs, rejected
 from app.services.ingestion import Delivery, IngestResult, ingest
 
 CLI = audit.Actor("CLI", "SYSTEM")
@@ -34,6 +39,9 @@ async def create_source(
         raise RuntimeError("set CPI_LIVE_ENABLED, CPI_BASE_URL and CPI_BEARER_TOKEN first")
     async with transaction() as session:
         workspace = await find_workspace(session, workspace_key)
+        if adapter == "cloud_integration" and workspace.profile:
+            # Everything in a demo workspace is labelled as simulation, which would be false for real logs.
+            raise RuntimeError("real logs need a workspace of their own; create one with 'admin create'")
         exists = select(Source.id).where(Source.workspace_id == workspace.id, Source.source_key == source_key)
         if await session.scalar(exists):
             raise RuntimeError(f"source '{source_key}' already exists")
@@ -69,22 +77,93 @@ async def rotate_token(workspace_key: str, source_key: str) -> str:
         return token
 
 
+async def resume(workspace_key: str, source_key: str) -> None:
+    """Read a paused source again, after the cause was fixed."""
+    async with transaction() as session:
+        workspace = await find_workspace(session, workspace_key)
+        source = await _find(session, workspace, source_key)
+        await request_reading(session, workspace, source, CLI)
+
+
+async def request_reading(
+    session: AsyncSession, workspace: Workspace, source: Source, actor: audit.Actor
+) -> None:
+    if source.adapter not in readable_adapters():
+        raise Conflict("NOT_READABLE", "Diese Quelle kann nicht aktiv gelesen werden.")
+    source.collection_state = CollectionState.ACTIVE
+    await jobs.enqueue_collect(session, source)
+    audit.record(
+        session,
+        workspace.id,
+        actor,
+        "source.reread_requested",
+        "source",
+        source.source_key,
+        workspace_now(workspace),
+    )
+
+
+async def acknowledge_rejected(workspace_key: str, source_key: str) -> int:
+    async with transaction() as session:
+        workspace = await find_workspace(session, workspace_key)
+        source = await _find(session, workspace, source_key)
+        references = await rejected.open_references(session, source.id)
+        return await accept_rejected(
+            session, workspace, source, references, CLI, "Über die Kommandozeile bestätigt."
+        )
+
+
+async def accept_rejected(
+    session: AsyncSession,
+    workspace: Workspace,
+    source: Source,
+    references: Collection[str],
+    actor: audit.Actor,
+    reason: str,
+) -> int:
+    """Unreadable entries were checked by a person. Deadlines behind them can be judged again."""
+    number = await rejected.settle(session, source.id, references, actor.id)
+    if number:
+        audit.record(
+            session,
+            workspace.id,
+            actor,
+            "source.rejected_acknowledged",
+            "source",
+            source.source_key,
+            workspace_now(workspace),
+            entries=number,
+            reason=redact_text(reason),
+        )
+        await jobs.enqueue(session, workspace.id, jobs.EVALUATE, {}, dedupe_key="evaluate")
+    return number
+
+
 async def import_file(
     workspace_key: str, source_key: str, name: str
 ) -> tuple[dict[IngestResult, int], list[LineError]]:
-    """Each batch is committed on its own. Running the same file again only finds duplicates."""
+    """Each batch is committed on its own. Running the same file again only finds duplicates.
+
+    A file proves nothing about the time after its newest event, and nothing at all before it is complete.
+    """
     path = resolve_import_file(name)
     totals = dict.fromkeys(IngestResult, 0)
     errors: list[LineError] = []
     batch: list[Delivery] = []
+    newest: datetime | None = None
 
-    async def flush() -> None:
+    async def flush(*, complete: bool = False) -> None:
         async with transaction() as session:
             workspace = await find_workspace(session, workspace_key)
             source = await _find(session, workspace, source_key, "jsonl")
             for result in await ingest(session, workspace, source, batch):
                 totals[result] += 1
-            source.last_attempt_at = source.last_success_at = workspace_now(workspace)
+            source.last_attempt_at = workspace_now(workspace)
+            if complete:
+                await _record_line_errors(session, source, path.name, errors, newest)
+                if newest:
+                    source.last_success_at = max(source.last_success_at or newest, newest)
+                await jobs.enqueue(session, workspace.id, jobs.EVALUATE, {}, dedupe_key="evaluate")
             _touch(workspace)
         batch.clear()
 
@@ -93,18 +172,37 @@ async def import_file(
             errors.append(item)
             continue
         batch.append(Delivery(item))
+        newest = max(newest or item.occurred_at, item.occurred_at)
         if len(batch) >= IMPORT_BATCH:
             await flush()
-    await flush()
+    await flush(complete=True)
     return totals, errors
 
 
-async def _find(session: AsyncSession, workspace: Workspace, source_key: str, adapter: str) -> Source:
+async def _record_line_errors(
+    session: AsyncSession, source: Source, file: str, errors: list[LineError], newest: datetime | None
+) -> None:
+    refused = [
+        rejected.Rejected(f"{file}:{e.line}", f"{e.code} {e.detail}".strip(), e.reported_at) for e in errors
+    ]
+    # A corrected copy of the same file settles the lines that can be read now.
+    known = {r for r in await rejected.open_references(session, source.id) if r.startswith(f"{file}:")}
+    await rejected.settle(session, source.id, known - {r.reference for r in refused})
+    oldest = source.last_success_at or newest
+    if oldest:
+        for start in range(0, len(refused), IMPORT_BATCH):
+            await rejected.record(session, source, refused[start : start + IMPORT_BATCH], oldest=oldest)
+
+
+async def _find(
+    session: AsyncSession, workspace: Workspace, source_key: str, adapter: str | None = None
+) -> Source:
     source = await session.scalar(
         select(Source).where(Source.workspace_id == workspace.id, Source.source_key == source_key)
     )
-    if source is None or source.adapter != adapter:
-        raise RuntimeError(f"no {adapter} source '{source_key}' in workspace '{workspace.key}'")
+    if source is None or (adapter and source.adapter != adapter):
+        kind = f"{adapter} source" if adapter else "source"
+        raise RuntimeError(f"no {kind} '{source_key}' in workspace '{workspace.key}'")
     return source
 
 

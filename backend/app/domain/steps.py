@@ -117,6 +117,18 @@ _STEPS = (
 STEPS: dict[str, StepDef] = {step.code: step for step in _STEPS}
 
 
+def _request_of(step: StepDef) -> str:
+    """The request a step belongs to: itself, the request it answers, or the one of its process type."""
+    if step.kind is StepKind.REQUEST:
+        return step.code
+    requests = [s for s in _STEPS if s.kind is StepKind.REQUEST]
+    answered = [s for s in requests if s.reply_step == step.code]
+    return (answered or [s for s in requests if set(s.process_types) & set(step.process_types)])[0].code
+
+
+REQUEST_OF: dict[str, str] = {step.code: _request_of(step) for step in _STEPS}
+
+
 def step_label(code: str) -> str:
     step = STEPS.get(code)
     return step.label_de if step else code

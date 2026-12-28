@@ -9,9 +9,10 @@ import uuid
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.config import get_settings
 from app.persistence.models import Job, Source
@@ -154,15 +155,58 @@ async def fail(session: AsyncSession, job_id: uuid.UUID, owner: str, error: str)
     )
     if job is None:
         return
+    replaced = job.dedupe_key is not None and await session.scalar(
+        select(Job.id)
+        .where(
+            Job.workspace_id == job.workspace_id, Job.dedupe_key == job.dedupe_key, Job.status == "PENDING"
+        )
+        .limit(1)
+    )
     job.last_error = error
     job.lease_owner = job.lease_until = None
-    if job.attempts >= get_settings().job_max_attempts:
+    if replaced:
+        # A newer job with the same task already waits, and only one of them may be pending.
+        job.status = "DONE"
+        job.finished_at = await session.scalar(select(func.now()))
+    elif job.attempts >= get_settings().job_max_attempts:
         job.status = "DEAD"
         job.finished_at = await session.scalar(select(func.now()))
     else:
         job.status = "PENDING"
         backoff = timedelta(seconds=min(60, 2**job.attempts))
         job.run_at = await session.scalar(select(func.now() + backoff))  # type: ignore[assignment]
+
+
+async def requeue_dead(session: AsyncSession) -> int:
+    """Give dead jobs another chance. Of several with the same task only the newest is needed."""
+    newest = (
+        select(func.max(Job.seq))
+        .where(Job.dedupe_key.is_not(None), Job.status.in_(("DEAD", "PENDING")))
+        .group_by(Job.workspace_id, Job.dedupe_key)
+    )
+    waiting = aliased(Job)
+    has_successor = exists().where(
+        waiting.workspace_id == Job.workspace_id,
+        waiting.dedupe_key == Job.dedupe_key,
+        waiting.status == "PENDING",
+    )
+    await session.execute(
+        update(Job)
+        .where(
+            Job.status == "DEAD",
+            Job.dedupe_key.is_not(None),
+            or_(has_successor, Job.seq.not_in(newest)),
+        )
+        .values(status="DONE", finished_at=func.now())
+        .execution_options(synchronize_session=False)
+    )
+    requeued = await session.scalars(
+        update(Job)
+        .where(Job.status == "DEAD")
+        .values(status="PENDING", attempts=0, run_at=func.now(), finished_at=None)
+        .returning(Job.id)
+    )
+    return len(requeued.all())
 
 
 async def pending_count(session: AsyncSession, workspace_id: uuid.UUID) -> int:

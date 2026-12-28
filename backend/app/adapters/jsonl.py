@@ -3,12 +3,13 @@
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from app.core.config import get_settings
-from app.domain.events import EventIn
+from app.domain.events import EventIn, describe, reported_time
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,7 @@ class LineError:
     line: int
     code: str
     detail: str = ""
+    reported_at: datetime | None = None
 
 
 class ImportRejected(RuntimeError):
@@ -56,15 +58,16 @@ def _parse(number: int, raw: bytes, source_key: str) -> EventIn | LineError:
     try:
         event = EventIn.model_validate_json(raw)
     except ValidationError as error:
-        first = error.errors()[0]
-        if first["type"] == "json_invalid":
+        try:
+            payload = json.loads(raw)
+        except ValueError:
             return LineError(number, "INVALID_JSON")
-        # Field name and error type only; the rejected value may be sensitive.
-        return LineError(number, "INVALID_EVENT", f"{'.'.join(map(str, first['loc']))}: {first['type']}")
+        return LineError(number, "INVALID_EVENT", describe(error), reported_time(payload))
     if event.source_id != source_key:
-        return LineError(number, "SOURCE_MISMATCH")
+        return LineError(number, "SOURCE_MISMATCH", reported_at=event.occurred_at)
     return event
 
 
 def dump(errors: list[LineError]) -> str:
-    return "\n".join(json.dumps(e.__dict__, ensure_ascii=False) for e in errors)
+    rows = ({"line": e.line, "code": e.code, "detail": e.detail} for e in errors)
+    return "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)

@@ -7,10 +7,12 @@ request are processed at the same time and neither sees the other.
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, any_, func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import workspace_now
@@ -22,8 +24,9 @@ from app.domain.enums import (
     ProcessType,
     TechnicalStatus,
 )
+from app.domain.events import redact_text
 from app.domain.projection import Obs, Occurrence, Policy, PolicyAt, ProcessView, has_status_tie, project
-from app.domain.steps import STEPS
+from app.domain.steps import STEPS, StepKind
 from app.persistence.models import (
     Deadline,
     InboxEvent,
@@ -79,12 +82,15 @@ class _Correlator:
     def __init__(self, session: AsyncSession, workspace: Workspace) -> None:
         self.session = session
         self.workspace = workspace
+        self.now = workspace_now(workspace)
         self.touched: set[uuid.UUID] = set()
         self.links: list[Link] = []
         self.message_keys: set[tuple[uuid.UUID, str]] = set()
         self.processes: dict[str, Process] = {}
         self.by_operation: dict[tuple[uuid.UUID, str], set[uuid.UUID]] = defaultdict(set)
         self.by_correlation: dict[str, set[uuid.UUID]] = defaultdict(set)
+        self.partners: dict[str, uuid.UUID] = {}
+        self.partners_of: dict[uuid.UUID, set[str]] = defaultdict(set)
 
     async def run(self, inbox_ids: list[uuid.UUID]) -> None:
         if not inbox_ids:
@@ -96,6 +102,7 @@ class _Correlator:
         }
         self.touched |= {o.process_id for o in existing.values() if o.process_id}
         rows = [r for r in await s.scalars(select(InboxEvent).where(InboxEvent.id.in_(inbox_ids)))]
+        await _register_references(s, [row for row in rows if row.id not in existing])
         interfaces = await _key_map(s, Interface.interface_key, Interface.id, Interface.workspace_id == ws.id)
         fresh = [_observation(row, interfaces) for row in rows if row.id not in existing]
         fresh.sort(key=lambda o: (o.occurred_at, o.event_id))
@@ -110,8 +117,61 @@ class _Correlator:
         await s.flush()
         s.add_all(fresh)
         await s.flush()
-        await self._sweep_pending(fresh)
-        s.add_all(self.links)
+        await self._finish(fresh)
+
+    async def follow(self, observation: Observation) -> None:
+        """A person linked this observation; waiting messages with the same reference belong to it, too."""
+        self.touched |= {observation.process_id} if observation.process_id else set()
+        if observation.message_id:
+            self.message_keys.add((observation.source_id, observation.message_id))
+        await self._load_candidates([observation])
+        await self._finish([observation])
+
+    async def _finish(self, linked: Sequence[Observation]) -> None:
+        await self._sweep_pending(linked)
+        self.session.add_all(self.links)
+        await self.session.flush()
+        await self._withdraw_ambiguous()
+
+    async def _withdraw_ambiguous(self) -> None:
+        """A correlation id that turns out to be shared never identified a process in the first place.
+
+        Without this step the result would depend on which of the processes was seen first.
+        """
+        shared = [reference for reference, processes in self.by_correlation.items() if len(processes) > 1]
+        if not shared:
+            return
+        rows = await self.session.execute(
+            select(Observation, Link, Process.process_key)
+            .join(Link, Link.observation_id == Observation.id)
+            .join(Process, Process.id == Observation.process_id)
+            .where(
+                Observation.workspace_id == self.workspace.id,
+                Observation.correlation_id.in_(shared),
+                Observation.link_state == LinkState.LINKED,
+                Link.method == "CORRELATION_ID",
+            )
+        )
+        for observation, link, process_key in rows.all():
+            assert observation.process_id
+            self.touched.add(observation.process_id)
+            if observation.message_id:
+                self.message_keys.add((observation.source_id, observation.message_id))
+            observation.process_id = None
+            observation.version += 1
+            self._leave(observation, LinkState.AMBIGUOUS, "Die Referenz passt nun zu mehreren Vorgängen.")
+            await self.session.delete(link)
+            audit.record(
+                self.session,
+                self.workspace.id,
+                audit.SYSTEM,
+                "observation.link_withdrawn",
+                "process",
+                process_key,
+                self.now,
+                event_id=observation.event_id,
+            )
+        await self.session.flush()
 
     async def _load_candidates(self, observations: Sequence[Observation]) -> None:
         refs = {o.process_ref for o in observations if o.process_ref}
@@ -137,6 +197,15 @@ class _Correlator:
         for source_id, operation_id, correlation_id, process_id in linked:
             if process_id is not None:
                 self._remember(source_id, operation_id, correlation_id, process_id)
+        candidates = {process_id for ids in self.by_correlation.values() for process_id in ids}
+        named = await self.session.execute(
+            select(Observation.process_id, Observation.sender_partner_key, Observation.receiver_partner_key)
+            .where(Observation.process_id.in_(candidates))
+            .distinct()
+        )
+        for process_id, sender, receiver in named:
+            if process_id is not None:
+                self.partners_of[process_id] |= {key for key in (sender, receiver) if key}
 
     def _remember(
         self, source_id: uuid.UUID, operation: str | None, correlation: str | None, process_id: uuid.UUID
@@ -163,7 +232,14 @@ class _Correlator:
             ("CORRELATION_ID", self.by_correlation.get(o.correlation_id or "", set())),
         ):
             if len(candidates) == 1:
-                return self._link(o, next(iter(candidates)), method)
+                process_id = next(iter(candidates))
+                if method == "CORRELATION_ID" and self._other_partners(o, process_id):
+                    return self._leave(
+                        o,
+                        LinkState.AMBIGUOUS,
+                        "Die Partnerangaben widersprechen dem Vorgang.",
+                    )
+                return self._link(o, process_id, method)
             if len(candidates) > 1:
                 return self._leave(
                     o, LinkState.AMBIGUOUS, f"Die Referenz passt zu {len(candidates)} Vorgängen."
@@ -172,6 +248,14 @@ class _Correlator:
             return self._leave(o, LinkState.PENDING, "Zu der Referenz gibt es noch keinen Vorgang.")
         return self._leave(o, LinkState.AMBIGUOUS, "Die Meldung enthält keine auswertbare Referenz.")
 
+    def _other_partners(self, o: Observation, process_id: uuid.UUID) -> bool:
+        """Different systems may use the same correlation id, so known partners must not contradict it."""
+        known = self.partners_of[process_id]
+        named = _partners(o)
+        if not known or not named:
+            return False
+        return not named <= known if len(known) > 1 else named.isdisjoint(known)
+
     def _leave(self, o: Observation, state: LinkState, reason: str) -> bool:
         o.link_state, o.link_reason = state, reason
         return False
@@ -179,6 +263,7 @@ class _Correlator:
     def _link(self, o: Observation, process_id: uuid.UUID, method: str) -> bool:
         o.process_id, o.link_state, o.link_reason = process_id, LinkState.LINKED, None
         self._remember(o.source_id, o.operation_id, o.correlation_id, process_id)
+        self.partners_of[process_id] |= _partners(o)
         self.touched.add(process_id)
         if o.message_id:
             self.message_keys.add((o.source_id, o.message_id))
@@ -189,7 +274,7 @@ class _Correlator:
                     observation_id=o.id,
                     process_id=process_id,
                     method=method,
-                    created_at=workspace_now(self.workspace),
+                    created_at=self.now,
                 )
             )
         return True
@@ -247,6 +332,66 @@ class _Correlator:
             if not fresh:
                 return
             await self.session.flush()
+
+
+def _partners(o: Observation) -> set[str]:
+    return {key for key in (o.sender_partner_key, o.receiver_partner_key) if key}
+
+
+async def _register_references(session: AsyncSession, rows: Sequence[InboxEvent]) -> None:
+    """Interfaces and partners that only the events name. Their key serves as name, roles are never guessed.
+
+    The direction of an interface is the one of its requests; a reply travels the other way.
+    """
+    interfaces: dict[str, dict[str, Any]] = {}
+    partners: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        p = row.payload
+        scope = {"workspace_id": row.workspace_id}
+        step = STEPS.get(p["step"])
+        if key := p["interface_id"]:
+            entry = interfaces.setdefault(
+                key,
+                {
+                    **scope,
+                    "id": uuid.uuid4(),
+                    "interface_key": key,
+                    "name": key,
+                    "source_id": row.source_id,
+                    "sender_role": None,
+                    "receiver_role": None,
+                },
+            )
+            if step and step.kind is StepKind.REQUEST:
+                entry["sender_role"] = entry["sender_role"] or p["sender_role"]
+                entry["receiver_role"] = entry["receiver_role"] or p["receiver_role"]
+        for side in ("sender", "receiver"):
+            if key := p[f"{side}_partner_id"]:
+                partner = partners.setdefault(
+                    key, {**scope, "id": uuid.uuid4(), "partner_key": key, "name": key, "role": None}
+                )
+                partner["role"] = partner["role"] or p[f"{side}_role"]
+    if interfaces:
+        new = insert(Interface).values(list(interfaces.values()))
+        await session.execute(
+            new.on_conflict_do_update(
+                index_elements=["workspace_id", "interface_key"],
+                set_={
+                    "sender_role": func.coalesce(Interface.sender_role, new.excluded.sender_role),
+                    "receiver_role": func.coalesce(Interface.receiver_role, new.excluded.receiver_role),
+                },
+                where=or_(Interface.sender_role.is_(None), Interface.receiver_role.is_(None)),
+            )
+        )
+    if partners:
+        added = insert(Partner).values(list(partners.values()))
+        await session.execute(
+            added.on_conflict_do_update(
+                index_elements=["workspace_id", "partner_key"],
+                set_={"role": added.excluded.role},
+                where=Partner.role.is_(None),
+            )
+        )
 
 
 async def _key_map(session: AsyncSession, key: Any, value: Any, condition: Any) -> dict[str, uuid.UUID]:
@@ -391,6 +536,7 @@ async def rebuild(session: AsyncSession, workspace: Workspace, process_ids: Iter
         )
     )
     seen_until = await horizons(session, workspace.id)
+    reply_sources = await _ReplySources.load(session, workspace.id)
     observations = await _group(session, Observation, Observation.process_id, ids)
     await _adopt_conflicts(session, workspace, processes)
     deadlines = await _group(session, Deadline, Deadline.process_id, ids)
@@ -403,21 +549,66 @@ async def rebuild(session: AsyncSession, workspace: Workspace, process_ids: Iter
         stored_incidents[incident.process_id].append(incident)
 
     for process in processes:
+        process.observed_by = reply_sources.of(process, observations[process.id])
+        horizon = min(seen_until[source_id] for source_id in process.observed_by)
+        # What was proven once stays proven: a new backlog does not make an old breach doubtful again.
+        proven = [d.breached_at for d in deadlines[process.id] if d.breached_at]
         view = project(
             ProcessType(process.process_type),
             [to_obs(o) for o in observations[process.id]],
             now=now,
-            observed_until=seen_until[process.source_id],
+            observed_until=max([horizon, *proven]),
             policy_at=policy_at,
         )
         _apply_view(process, view)
-        _sync_steps(session, process, view, steps[process.id])
+        await _sync_steps(session, process, view, steps[process.id])
         _sync_deadlines(session, workspace, process, view, deadlines[process.id], now)
         await incidents.reconcile_process(
-            session, workspace, process, view.findings, stored_incidents[process.id], now
+            session, workspace, process, view, stored_incidents[process.id], now
         )
         audit.publish(session, workspace.id, "process", process.id)
     await session.flush()
+
+
+@dataclass(frozen=True)
+class _ReplySources:
+    """Which sources have to be readable before a missing reply may be called missing.
+
+    A reply can come through another source than its request. A source counts as soon as it has delivered
+    this reply step for a process of the same opening source. File imports do not count, because they are
+    not read continuously. The very first reply of a new source cannot be foreseen.
+    """
+
+    by_step: dict[tuple[uuid.UUID, str], set[uuid.UUID]]
+    files: set[uuid.UUID]
+
+    @classmethod
+    async def load(cls, session: AsyncSession, workspace_id: uuid.UUID) -> "_ReplySources":
+        files = set(
+            await session.scalars(
+                select(Source.id).where(Source.workspace_id == workspace_id, Source.adapter == "jsonl")
+            )
+        )
+        by_step: dict[tuple[uuid.UUID, str], set[uuid.UUID]] = defaultdict(set)
+        rows = await session.execute(
+            select(Process.source_id, Observation.step, Observation.source_id)
+            .join(Process, Process.id == Observation.process_id)
+            .where(Observation.workspace_id == workspace_id, Observation.source_id != Process.source_id)
+            .distinct()
+        )
+        for opened_by, step, delivered_by in rows:
+            by_step[(opened_by, step)].add(delivered_by)
+        return cls(by_step, files)
+
+    def of(self, process: Process, observations: Sequence[Observation]) -> list[uuid.UUID]:
+        found: set[uuid.UUID] = set()
+        for o in observations:
+            step = STEPS.get(o.step)
+            if step and step.kind is StepKind.REPLY:
+                found.add(o.source_id)
+            elif step and step.reply_step:
+                found |= self.by_step.get((process.source_id, step.reply_step), set())
+        return sorted({process.source_id, *(found - self.files)})
 
 
 async def _adopt_conflicts(session: AsyncSession, workspace: Workspace, processes: list[Process]) -> None:
@@ -472,12 +663,12 @@ def _apply_view(process: Process, view: ProcessView) -> None:
     process.version = (process.version or 0) + 1
 
 
-def _sync_steps(
+async def _sync_steps(
     session: AsyncSession, process: Process, view: ProcessView, stored: list[ProcessStep]
 ) -> None:
     by_operation = {row.operation_id: row for row in stored}
     for operation in view.operations:
-        row = by_operation.get(operation.operation_id)
+        row = by_operation.pop(operation.operation_id, None)
         if row is None:
             row = ProcessStep(
                 workspace_id=process.workspace_id,
@@ -487,6 +678,8 @@ def _sync_steps(
             session.add(row)
         for name in ("step", "state", "attempts", "started_at", "last_event_at", "ended_at"):
             setattr(row, name, getattr(operation, name))
+    for row in by_operation.values():
+        await session.delete(row)  # its events belong to another operation now
 
 
 def _sync_deadlines(
@@ -503,18 +696,9 @@ def _sync_deadlines(
         if row is None:
             row = Deadline(workspace_id=process.workspace_id, process_id=process.id, state="")
             session.add(row)
-        elif row.state == DeadlineState.BREACHED and deadline.state is DeadlineState.MET:
-            audit.record(
-                session,
-                workspace.id,
-                audit.SYSTEM,
-                "deadline.breach_revised",
-                "process",
-                process.process_key,
-                now,
-                reply=deadline.reply_event_id,
-                reason="Die Antwort war fristgerecht und ist nur verspätet eingegangen.",
-            )
+        elif row.breached_at and not deadline.breached_at:
+            in_time = deadline.state is DeadlineState.MET
+            _record_revision(session, workspace, process, now, deadline.reply_event_id if in_time else None)
         for name in (
             "operation_id",
             "step",
@@ -530,36 +714,65 @@ def _sync_deadlines(
         ):
             setattr(row, name, getattr(deadline, name))
     for row in by_key.values():
-        if row.state in OPEN_DEADLINES:
-            row.state = DeadlineState.CANCELLED
+        if row.breached_at:
+            _record_revision(session, workspace, process, now, None)
+        if row.breached_at or row.state in OPEN_DEADLINES:
+            row.state, row.breached_at = DeadlineState.CANCELLED, None
+
+
+def _record_revision(
+    session: AsyncSession, workspace: Workspace, process: Process, now: datetime, reply: str | None
+) -> None:
+    audit.record(
+        session,
+        workspace.id,
+        audit.SYSTEM,
+        "deadline.breach_revised",
+        "process",
+        process.process_key,
+        now,
+        reply=reply,
+        reason="Die Antwort war fristgerecht und ist nur verspätet eingegangen."
+        if reply
+        else "Diese Wartezeit besteht nach den aktuellen Meldungen nicht.",
+    )
 
 
 async def due_process_ids(session: AsyncSession, workspace: Workspace, limit: int = 500) -> list[uuid.UUID]:
     """Processes whose deadline state changes at the current workspace time."""
     now = workspace_now(workspace)
+    seen_until = await horizons(session, workspace.id)
+    pending = (*OPEN_DEADLINES, DeadlineState.BREACHED)
+    groups = await session.scalars(
+        select(Process.observed_by)
+        .join(Deadline, Deadline.process_id == Process.id)
+        .where(Process.workspace_id == workspace.id, Deadline.state.in_(pending))
+        .distinct()
+    )
+    escalates_at = Deadline.started_at + func.make_interval(
+        0, 0, 0, 0, 0, 0, PolicyVersion.escalate_after_seconds
+    )
+    not_escalated = (
+        select(Incident.id)
+        .where(
+            Incident.process_id == Deadline.process_id,
+            Incident.operation_id == Deadline.operation_id,
+            Incident.status.in_(ACTIVE_INCIDENT_STATUSES),
+            Incident.escalated.is_(False),
+            func.concat("deadline:", Deadline.start_event_id) == any_(Incident.occurrence_ids),
+        )
+        .exists()
+    )
     due: list[uuid.UUID] = []
-    for source_id, horizon in (await horizons(session, workspace.id)).items():
-        seen = min(now, horizon)
-        escalates_at = Deadline.started_at + func.make_interval(
-            0, 0, 0, 0, 0, 0, PolicyVersion.escalate_after_seconds
-        )
-        not_escalated = (
-            select(Incident.id)
-            .where(
-                Incident.process_id == Deadline.process_id,
-                Incident.operation_id == Deadline.operation_id,
-                Incident.status.in_(ACTIVE_INCIDENT_STATUSES),
-                Incident.escalated.is_(False),
-                func.concat("deadline:", Deadline.start_event_id) == any_(Incident.occurrence_ids),
-            )
-            .exists()
-        )
+    for observed_by in groups.all():
+        seen = min([now, *(seen_until[source_id] for source_id in observed_by)])
         rows = await session.scalars(
             select(Deadline.process_id)
             .join(Process, Process.id == Deadline.process_id)
             .join(PolicyVersion, PolicyVersion.id == Deadline.policy_version_id)
             .where(
-                Process.source_id == source_id,
+                Process.workspace_id == workspace.id,
+                Process.observed_by == observed_by,
                 or_(
                     and_(Deadline.state == DeadlineState.RUNNING, Deadline.warn_at <= seen),
                     and_(
@@ -598,6 +811,7 @@ async def link_manually(
     actor: audit.Actor,
 ) -> None:
     now = workspace_now(workspace)
+    reason = redact_text(reason) or ""
     observation.process_id = process.id
     observation.link_state = LinkState.LINKED
     observation.link_reason = reason
@@ -625,9 +839,10 @@ async def link_manually(
         reason=reason,
     )
     await session.flush()
-    if observation.message_id:
-        await rebuild_messages(session, workspace, [(observation.source_id, observation.message_id)])
-    await rebuild(session, workspace, [process.id])
+    correlator = _Correlator(session, workspace)
+    await correlator.follow(observation)
+    await rebuild_messages(session, workspace, correlator.message_keys)
+    await rebuild(session, workspace, correlator.touched)
 
 
 async def _handle_conflict(session: AsyncSession, workspace: Workspace, inbox_id: uuid.UUID) -> None:

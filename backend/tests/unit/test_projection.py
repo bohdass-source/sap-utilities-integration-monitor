@@ -2,6 +2,7 @@
 
 import random
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -17,7 +18,7 @@ def at(minutes: float) -> datetime:
     return T0 + timedelta(minutes=minutes)
 
 
-def obs(event_id: str, step: str, minute: float, op: str = "ID", **fields: object) -> Obs:
+def obs(event_id: str, step: str, minute: float, op: str | None = "ID", **fields: object) -> Obs:
     values: dict[str, object] = {"technical_status": Tech.COMPLETED, "operation_id": op, **fields}
     return Obs(event_id=event_id, step=step, occurred_at=at(minute), **values)  # type: ignore[arg-type]
 
@@ -162,6 +163,196 @@ def test_contradiction_without_order_needs_a_person() -> None:
         ),
     ]
     assert not run(versioned).needs_review
+
+
+IDENTIFIED: dict[str, Any] = {"business_outcome": Out.IDENTIFIED, "malo_id_present": True}
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [  # the log notes the delivery of the request after the reply
+            obs("E1", "MALO_IDENT_REQUEST", 0, technical_status=Tech.PROCESSING),
+            obs("E2", "MALO_IDENT_RESPONSE", 3, **IDENTIFIED),
+            obs("E3", "MALO_IDENT_REQUEST", 4),
+        ],
+        [  # both in the same second
+            obs("E1", "MALO_IDENT_REQUEST", 3, attempt_no=1),
+            obs("E2", "MALO_IDENT_RESPONSE", 3, **IDENTIFIED),
+        ],
+    ],
+)
+def test_reply_before_the_delivery_status_is_an_answer(events: list[Obs]) -> None:
+    view = run(events, now=70, kind=ProcessType.MALO_IDENT)
+    assert view.findings == []
+    assert view.waiting_since is None
+    assert [d.state for d in view.deadlines] == [DeadlineState.MET]
+    assert view.business_status is BusinessStatus.COMPLETED
+
+
+def test_meter_data_before_the_expected_time_is_an_answer() -> None:
+    view = run(
+        [
+            obs("A", "MESSWERT_RECEIVED", 0, "M", melo_id_present=True),
+            obs("C", "MESSWERT_EXPECTED", 5, "M"),
+        ],
+        now=70,
+        kind=ProcessType.METER_DATA,
+    )
+    assert codes(view) == []
+    assert view.waiting_since is None
+
+
+@pytest.mark.parametrize(
+    ("second_message", "status"),
+    [("M1", BusinessStatus.REJECTED), ("M9", BusinessStatus.WAITING_FOR_REPLY)],
+)
+def test_delivery_status_after_a_refusal_is_no_correction(
+    second_message: str, status: BusinessStatus
+) -> None:
+    """The same message only reports its delivery. A different message is a corrected request."""
+    view = run(
+        [
+            obs("E1", "STAMMDATEN_SUBMIT", 0, message_id="M1", technical_status=Tech.PROCESSING),
+            obs("E2", "STAMMDATEN_CONFIRM", 3, message_id="M2", business_outcome=Out.REJECTED),
+            obs("E3", "STAMMDATEN_SUBMIT", 4, message_id=second_message),
+        ],
+        now=6,
+        kind=ProcessType.MASTER_DATA,
+    )
+    assert view.business_status is status
+
+
+def test_a_proven_breach_survives_a_failed_repeat() -> None:
+    repeat = obs("E2", "MALO_IDENT_REQUEST", 20, technical_status=Tech.FAILED, http_status=503)
+    view = run([REQUEST, repeat], now=21, kind=ProcessType.MALO_IDENT)
+    assert codes(view) == ["PARTNER_ENDPOINT_UNAVAILABLE", "REPLY_MISSING_IDENT"]
+    assert view.findings[1].recovered_at is None
+    [deadline] = view.deadlines
+    assert (deadline.state, deadline.breached_at) == (DeadlineState.CANCELLED, at(15))
+    assert not run([REQUEST, repeat], now=90, kind=ProcessType.MALO_IDENT).findings[1].escalated
+
+    again = obs("E3", "MALO_IDENT_REQUEST", 30)
+    answer = obs("E4", "MALO_IDENT_RESPONSE", 33, **IDENTIFIED)
+    view = run([REQUEST, repeat, again, answer], now=40, kind=ProcessType.MALO_IDENT)
+    assert [f.recovery_event_id for f in view.findings] == ["E4", "E4"]
+    assert view.business_status is BusinessStatus.COMPLETED
+
+
+def test_a_replaced_wait_without_breach_raises_nothing() -> None:
+    repeat = obs("E2", "MALO_IDENT_REQUEST", 9, technical_status=Tech.FAILED, http_status=503)
+    view = run([REQUEST, repeat], now=60, kind=ProcessType.MALO_IDENT)
+    assert codes(view) == ["PARTNER_ENDPOINT_UNAVAILABLE"]
+    assert [(d.state, d.breached_at) for d in view.deadlines] == [(DeadlineState.CANCELLED, None)]
+
+
+def test_two_breaches_of_one_operation_are_one_finding() -> None:
+    view = run(
+        [
+            REQUEST,
+            obs("E2", "MALO_IDENT_RESPONSE", 20, business_outcome=Out.AMBIGUOUS),
+            obs("E3", "MALO_IDENT_REQUEST", 30),
+        ],
+        now=46,
+        kind=ProcessType.MALO_IDENT,
+    )
+    [overdue] = [f for f in view.findings if f.code == "REPLY_MISSING_IDENT"]
+    assert [o.key for o in overdue.occurrences] == ["deadline:E1", "deadline:E3"]
+    assert overdue.recovered_at is None, "the second reply is still missing"
+
+
+@pytest.mark.parametrize("op", ["NB-OP-77", None])
+def test_reply_with_a_foreign_or_missing_operation_id_answers_the_only_request(op: str | None) -> None:
+    view = run([REQUEST, obs("E2", "MALO_IDENT_RESPONSE", 3, op, **IDENTIFIED)], kind=ProcessType.MALO_IDENT)
+    assert view.business_status is BusinessStatus.COMPLETED
+    assert [o.operation_id for o in view.operations] == ["ID"]
+
+
+def test_reply_stays_on_its_own_when_two_requests_ask_for_it() -> None:
+    other = obs("E3", "MALO_IDENT_REQUEST", 1, "ID2")
+    foreign = obs("E2", "MALO_IDENT_RESPONSE", 3, "NB-OP-77", **IDENTIFIED)
+    view = run([REQUEST, other, foreign], now=5, kind=ProcessType.MALO_IDENT)
+    assert view.business_status is BusinessStatus.WAITING_FOR_REPLY
+
+
+@pytest.mark.parametrize("op", [None, "ONE"])
+def test_every_request_is_monitored_even_without_separate_operation_ids(op: str | None) -> None:
+    events = [
+        obs("E1", "MALO_IDENT_REQUEST", 0, op),
+        obs("E2", "MALO_IDENT_RESPONSE", 3, op, **IDENTIFIED),
+        obs("E3", "LIEFERBEGINN_SUBMIT", 4, op, malo_id_present=True),
+    ]
+    view = run(events, now=600)
+    assert codes(view) == ["REPLY_MISSING_SUPPLY_START"]
+    assert view.business_status is BusinessStatus.WAITING_FOR_REPLY
+    [operation] = view.operations
+    assert operation.state is BusinessStatus.WAITING_FOR_REPLY
+
+    confirmed = obs("E4", "LIEFERBEGINN_CONFIRM", 9, op, business_outcome=Out.ACCEPTED)
+    assert run([*events, confirmed]).business_status is BusinessStatus.COMPLETED
+
+
+def test_reply_in_progress_does_not_stop_the_deadline() -> None:
+    started = obs("E2", "MALO_IDENT_RESPONSE", 3, technical_status=Tech.PROCESSING)
+    view = run([REQUEST, started], now=600, kind=ProcessType.MALO_IDENT)
+    assert codes(view) == ["REPLY_MISSING_IDENT"]
+    assert view.business_status is BusinessStatus.WAITING_FOR_REPLY
+
+
+@pytest.mark.parametrize("outcome", [None, Out.UNKNOWN])
+def test_received_reply_without_a_reported_result_is_unknown_and_not_missing(outcome: Out | None) -> None:
+    received = obs("E2", "MALO_IDENT_RESPONSE", 3, business_outcome=outcome)
+    view = run([REQUEST, received], now=600, kind=ProcessType.MALO_IDENT)
+    assert codes(view) == []
+    assert view.business_status is BusinessStatus.UNKNOWN
+    assert view.waiting_since is None
+
+    answer = obs("E3", "MALO_IDENT_RESPONSE", 40, **IDENTIFIED)
+    view = run([REQUEST, received, answer], now=600, kind=ProcessType.MALO_IDENT)
+    assert view.deadlines[0].state is DeadlineState.MET_LATE
+    assert view.business_status is BusinessStatus.COMPLETED
+
+
+@pytest.mark.parametrize(("yes", "no"), [("E2", "E3"), ("E3", "E2")])
+def test_contradictory_decisions_need_a_person(yes: str, no: str) -> None:
+    events = [
+        obs("E1", "STAMMDATEN_SUBMIT", 0),
+        obs(yes, "STAMMDATEN_CONFIRM", 3, message_id="M", business_outcome=Out.ACCEPTED),
+        obs(no, "STAMMDATEN_CONFIRM", 3, message_id="M", business_outcome=Out.REJECTED),
+    ]
+    view = run(events, kind=ProcessType.MASTER_DATA)
+    assert view.needs_review
+    assert view.business_status is BusinessStatus.UNKNOWN
+    assert codes(view) == []
+    silent = obs(no, "STAMMDATEN_CONFIRM", 3, message_id="M")
+    assert not run([*events[:2], silent], kind=ProcessType.MASTER_DATA).needs_review
+
+
+def test_a_different_later_failure_keeps_the_documented_recovery() -> None:
+    def processed(event_id: str, minute: float, code: str | None) -> Obs:
+        fields: dict[str, object] = {"business_outcome": Out.PROCESSED}
+        if code:
+            fields = {
+                "technical_status": Tech.FAILED,
+                "business_outcome": Out.PROCESSING_ERROR,
+                "error_code": code,
+            }
+        return obs(event_id, "MESSWERT_PROCESSED", minute, "M", **fields)
+
+    view = run(
+        [
+            processed("E1", 0, "METER_PLAUSIBILITY_FAILED"),
+            processed("E2", 50, None),
+            processed("E3", 80, "METER_DEVICE_UNKNOWN"),
+        ],
+        now=90,
+        kind=ProcessType.METER_DATA,
+    )
+    assert {f.code: f.recovery_event_id for f in view.findings} == {
+        "METER_PLAUSIBILITY_FAILED": "E2",
+        "METER_DEVICE_UNKNOWN": None,
+    }
+    assert view.business_status is BusinessStatus.BLOCKED
 
 
 # --- deadlines: warning after 10, breach after 15, escalation after 60 minutes ---------------------

@@ -8,7 +8,7 @@ import sys
 import time
 import uuid
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from app.adapters.base import FetchError
 from app.adapters.jsonl import dump
@@ -167,13 +167,7 @@ async def jobs_status(options: argparse.Namespace) -> int:
 
 async def jobs_requeue(options: argparse.Namespace) -> int:
     async with transaction() as session:
-        ids = await session.scalars(
-            update(Job)
-            .where(Job.status == "DEAD")
-            .values(status="PENDING", attempts=0, run_at=func.now(), finished_at=None)
-            .returning(Job.id)
-        )
-        print(f"requeued {len(ids.all())} jobs")
+        print(f"requeued {await jobs.requeue_dead(session)} jobs")
     return 0
 
 
@@ -190,6 +184,18 @@ async def source_create(options: argparse.Namespace) -> int:
 async def source_rotate(options: argparse.Namespace) -> int:
     token = await sources.rotate_token(options.workspace, options.source_id)
     print(f"new service token (shown only once): {token}")
+    return 0
+
+
+async def source_resume(options: argparse.Namespace) -> int:
+    await sources.resume(options.workspace, options.source_id)
+    print(f"source '{options.source_id}' will be read again")
+    return 0
+
+
+async def source_acknowledge(options: argparse.Namespace) -> int:
+    number = await sources.acknowledge_rejected(options.workspace, options.source_id)
+    print(f"acknowledged {number} unreadable entries of '{options.source_id}'")
     return 0
 
 
@@ -266,6 +272,16 @@ def parser() -> argparse.ArgumentParser:
     rotate.add_argument("source_id")
     rotate.add_argument("--workspace", required=True)
     rotate.set_defaults(run=source_rotate)
+    resume = source.add_parser("resume", help="read a paused source again after its cause was fixed")
+    resume.add_argument("source_id")
+    resume.add_argument("--workspace", required=True)
+    resume.set_defaults(run=source_resume)
+    checked = source.add_parser(
+        "acknowledge-rejected", help="unreadable entries were checked and no longer limit deadlines"
+    )
+    checked.add_argument("source_id")
+    checked.add_argument("--workspace", required=True)
+    checked.set_defaults(run=source_acknowledge)
     load = areas.add_parser("import").add_subparsers(required=True).add_parser("jsonl")
     load.add_argument("file", help="file name inside the import folder")
     load.add_argument("--workspace", required=True)

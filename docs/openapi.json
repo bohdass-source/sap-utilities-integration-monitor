@@ -284,6 +284,44 @@
     }
    }
   },
+  "/api/v1/events/heartbeat": {
+   "post": {
+    "tags": [
+     "Ereigniseingang"
+    ],
+    "summary": "Heartbeat",
+    "description": "Everything that happened so far has been sent.\n\nWithout events nobody can tell a quiet sender from a broken one. A deadline is judged only while the\nsource has reported within the last five minutes, by an event or by this call.",
+    "operationId": "heartbeat_api_v1_events_heartbeat_post",
+    "parameters": [
+     {
+      "name": "authorization",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 300,
+       "default": "",
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "4XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorOut"
+        }
+       }
+      },
+      "description": "Client Error"
+     }
+    }
+   }
+  },
   "/api/v1/meta": {
    "get": {
     "tags": [
@@ -5461,6 +5499,7 @@
       "anyOf": [
        {
         "type": "integer",
+        "maximum": 2147483647.0,
         "minimum": 0.0
        },
        {
@@ -5473,6 +5512,7 @@
       "anyOf": [
        {
         "type": "integer",
+        "maximum": 2147483647.0,
         "minimum": 1.0
        },
        {

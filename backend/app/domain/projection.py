@@ -5,19 +5,30 @@ late or repeated event cannot overwrite a newer state. The worker re-runs it whe
 """
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from uuid import UUID
 
 from app.domain.catalog import UNKNOWN_CAUSE, rules_by_code
 from app.domain.enums import BusinessOutcome as Out
 from app.domain.enums import BusinessStatus, DeadlineState, ProcessType
 from app.domain.enums import TechnicalStatus as Tech
-from app.domain.steps import STEPS, StepDef, StepKind
+from app.domain.steps import REQUEST_OF, STEPS, StepDef, StepKind
 
 PolicyAt = Callable[[datetime], "Policy"]
 FAILED_STATES = (Tech.FAILED, Tech.ESCALATED)
 NO_OPERATION = "-"
+NOT_RECOVERED = datetime.max.replace(tzinfo=UTC)
+SEVERITY = (
+    BusinessStatus.BLOCKED,
+    BusinessStatus.REJECTED,
+    BusinessStatus.UNKNOWN,
+    BusinessStatus.WAITING_FOR_REPLY,
+    BusinessStatus.IN_PROGRESS,
+    BusinessStatus.NEW,
+    BusinessStatus.COMPLETED,
+)
 
 
 @dataclass(frozen=True)
@@ -45,9 +56,12 @@ class Obs:
     attempt_no: int | None = None
 
     @property
-    def sort_key(self) -> tuple[datetime, int, int, str]:
+    def sort_key(self) -> tuple[datetime, int, int, int, str]:
+        """At the same second a request comes before its reply; versions only order one message."""
+        step = STEPS.get(self.step)
+        rank = 0 if step and step.kind is StepKind.REQUEST else 1
         version = self.source_version if self.source_version is not None else -1
-        return (self.occurred_at, version, self.attempt_no or 0, self.event_id)
+        return (self.occurred_at, rank, version, self.attempt_no or 0, self.event_id)
 
 
 @dataclass(frozen=True)
@@ -164,55 +178,81 @@ def project(
     ordered = sorted(events, key=lambda e: e.sort_key)
     if not ordered:
         raise ValueError("a process needs at least one observation")
-    operations: dict[str, list[Obs]] = {}
-    for event in ordered:
-        operations.setdefault(event.operation_id or NO_OPERATION, []).append(event)
-    _adopt_replies_without_operation(operations)
-
+    disputed = _disputed_outcomes(ordered)
+    if disputed:
+        # Nobody can tell which decision is valid, so neither of them counts as one.
+        ordered = [replace(e, business_outcome=Out.UNKNOWN) if e.event_id in disputed else e for e in ordered]
+    exchanges = _exchanges(ordered)
     folds = [
-        _fold_operation(op_id, evs, ordered, now=now, observed_until=observed_until, policy_at=policy_at)
-        for op_id, evs in operations.items()
+        _fold_exchange(op_id, evs, ordered, now=now, observed_until=observed_until, policy_at=policy_at)
+        for (op_id, _), evs in exchanges.items()
     ]
     last = ordered[-1]
-    findings = [finding for fold in folds for finding in fold.findings]
     status, completed_at = _process_status(process_type, folds, ordered)
     current = max(folds, key=lambda f: (f.view.last_event_at, f.view.started_at))
-    failure = None if completed_at else _unresolved_failure(operations.values())
+    failure = None if completed_at else _unresolved_failure(exchanges.values())
     malo_flags = [e.malo_id_present for e in ordered if e.step == "MALO_IDENT_RESPONSE"]
     return ProcessView(
         business_status=status,
         technical_status=last.technical_status,
-        current_step=current.current_step,
+        current_step=current.view.step,
         started_at=ordered[0].occurred_at,
         last_event_at=last.occurred_at,
         completed_at=completed_at,
         waiting_since=min((f.waiting_since for f in folds if f.waiting_since), default=None),
-        source_retry_count=max(f.retry_count for f in folds),
+        source_retry_count=max(f.view.attempts for f in folds) - 1,
         last_http_status=failure.http_status if failure else last.http_status,
         last_error_code=failure.error_code if failure else None,
         malo_id_known=malo_flags[-1] if malo_flags else None,
-        needs_review=has_status_tie(ordered),
-        operations=[f.view for f in folds],
-        deadlines=[f.deadline for f in folds if f.deadline],
-        findings=findings,
+        needs_review=bool(disputed) or has_status_tie(ordered),
+        operations=_merge_operations([f.view for f in folds]),
+        deadlines=[deadline for fold in folds for deadline in fold.deadlines],
+        findings=_merge_findings([finding for fold in folds for finding in fold.findings]),
     )
 
 
-def _adopt_replies_without_operation(operations: dict[str, list[Obs]]) -> None:
-    """A linked reply without an operation id belongs to the only operation that asks for this reply step."""
-    for event in list(operations.get(NO_OPERATION, [])):
-        askers = [
-            op_id
-            for op_id, items in operations.items()
-            if op_id != NO_OPERATION
-            and any((step := STEPS.get(e.step)) and step.reply_step == event.step for e in items)
-        ]
-        if len(askers) == 1:
-            operations[NO_OPERATION].remove(event)
-            operations[askers[0]].append(event)
-            operations[askers[0]].sort(key=lambda e: e.sort_key)
-    if not operations.get(NO_OPERATION, True):
-        del operations[NO_OPERATION]
+ExchangeKey = tuple[str, str | None]
+
+
+def _exchanges(ordered: Sequence[Obs]) -> dict[ExchangeKey, list[Obs]]:
+    """Group observations into exchanges: one request step with its reply inside one operation.
+
+    A source may omit the operation id or use one id for the whole process, so the operation alone does not
+    tell which request a reply belongs to.
+    """
+    grouped: dict[ExchangeKey, list[Obs]] = {}
+    latest: dict[str, str | None] = {}
+    first_known: dict[str, str] = {}
+    for event in ordered:
+        if event.step in REQUEST_OF:
+            first_known.setdefault(event.operation_id or NO_OPERATION, REQUEST_OF[event.step])
+    for event in ordered:
+        op_id = event.operation_id or NO_OPERATION
+        # An unknown step says nothing about its request; it stays with the exchange around it.
+        request = REQUEST_OF.get(event.step) or latest.get(op_id) or first_known.get(op_id)
+        latest[op_id] = request
+        grouped.setdefault((op_id, request), []).append(event)
+    return _adopt_replies(grouped)
+
+
+def _adopt_replies(grouped: dict[ExchangeKey, list[Obs]]) -> dict[ExchangeKey, list[Obs]]:
+    """A linked reply without a request in its own operation answers the only operation that asked.
+
+    The partner may use its own operation id or none. With several askers the reply stays on its own.
+    """
+
+    def asks(key: ExchangeKey) -> bool:
+        return any(event.step == key[1] for event in grouped[key])
+
+    asking = [key for key in grouped if asks(key)]
+    result = {key: events for key, events in grouped.items() if key[1] is None or key in asking}
+    for key, events in grouped.items():
+        if key in result:
+            continue
+        askers = [other for other in asking if other[1] == key[1]]
+        target = askers[0] if len(askers) == 1 else key
+        result[target] = sorted([*result.get(target, []), *events], key=lambda e: e.sort_key)
+    return result
 
 
 def _is_error(event: Obs) -> bool:
@@ -234,28 +274,139 @@ def _unresolved_failure(operations: Iterable[list[Obs]]) -> Obs | None:
 
 def has_status_tie(ordered: Sequence[Obs]) -> bool:
     """Same message, same time, no source version, contradictory final states: a person has to decide."""
-    seen: dict[tuple[str, datetime], Obs] = {}
+    if _disputed_outcomes(ordered):
+        return True
+    return any(
+        first.technical_status != other.technical_status
+        for twins in _unordered_twins(ordered)
+        for first, other in pairwise(twins)
+    )
+
+
+def _disputed_outcomes(ordered: Sequence[Obs]) -> set[str]:
+    """Events whose business outcomes contradict each other. A missing outcome contradicts nothing."""
+    disputed: set[str] = set()
+    for twins in _unordered_twins(ordered):
+        decided = [e for e in twins if e.business_outcome not in (None, Out.UNKNOWN)]
+        if len({e.business_outcome for e in decided}) > 1:
+            disputed |= {e.event_id for e in decided}
+    return disputed
+
+
+def _unordered_twins(ordered: Sequence[Obs]) -> list[list[Obs]]:
+    """Observations of the same message, step and time that no source version puts in order."""
+    groups: dict[tuple[str, str, datetime], list[Obs]] = {}
     for event in ordered:
-        if event.message_id is None or event.source_version is not None:
-            continue
-        previous = seen.setdefault((event.message_id, event.occurred_at), event)
-        if previous.technical_status != event.technical_status and previous.step == event.step:
-            return True
-    return False
+        if event.message_id is not None and event.source_version is None:
+            groups.setdefault((event.message_id, event.step, event.occurred_at), []).append(event)
+    return [twins for twins in groups.values() if len(twins) > 1]
+
+
+@dataclass
+class _Wait:
+    start: Obs
+    reply: Obs | None = None  # with business content
+    receipt: Obs | None = None  # the reply message arrived, but its content was not reported
+    ended_by: Obs | None = None  # a newer request replaced this wait
 
 
 @dataclass
 class _Fold:
     view: OperationView
-    current_step: str
     findings: list[Finding]
-    deadline: DeadlineView | None
+    deadlines: list[DeadlineView]
     waiting_since: datetime | None
-    retry_count: int
     succeeded_step: StepDef | None
 
 
-def _fold_operation(
+@dataclass
+class _Progress:
+    """What the events of one exchange have shown so far."""
+
+    failures: dict[str, list[Obs]] = field(default_factory=dict)
+    waits: list[_Wait] = field(default_factory=list)
+    answers: list[Obs] = field(default_factory=list)
+    successes: list[Obs] = field(default_factory=list)
+    success: Obs | None = None
+    correction: Obs | None = None
+    last_failure: Obs | None = None
+    receipt: Obs | None = None  # latest reply without content, as long as no answer replaced it
+    early: Obs | None = None  # an answer that was logged before the delivery of its request
+    asked: bool = False
+    asked_by: set[str] = field(default_factory=set)
+
+    @property
+    def wait(self) -> _Wait | None:
+        return self.waits[-1] if self.waits and self.waits[-1].ended_by is None else None
+
+    def add(self, event: Obs) -> None:
+        step = STEPS.get(event.step)
+        code = classify_failure(event, step)
+        if code is not None:
+            self.failures.setdefault(code, []).append(event)
+            self.last_failure, self.success, self.correction = event, None, None
+        if step is None:
+            return
+        if step.kind is StepKind.REPLY:
+            self._add_reply(event, step, code)
+        else:
+            if code is not None:
+                self._end_wait(event)
+                self.early = None
+            elif event.technical_status is Tech.COMPLETED:
+                self._add_delivered_request(event)
+            self.asked = True
+            if event.message_id:
+                self.asked_by.add(event.message_id)
+
+    def _add_reply(self, event: Obs, step: StepDef, code: str | None) -> None:
+        if code is not None or _has_content(event, step):
+            self.answers.append(event)
+            self.receipt = None
+            if self.wait is None:
+                self.early = event
+            elif self.wait.reply is None:
+                self.wait.reply = event
+        elif event.technical_status is Tech.COMPLETED:
+            self.receipt = event
+            if self.wait and self.wait.receipt is None:
+                self.wait.receipt = event
+        if code is None and event.business_outcome in step.positive:
+            self.success = event
+            self.successes.append(event)
+
+    def _add_delivered_request(self, event: Obs) -> None:
+        repeated = event.message_id is not None and event.message_id in self.asked_by
+        wait = self.wait
+        if wait:
+            # A repeated status of an answered request must not restart the wait; a corrected one must.
+            corrected = wait.reply is not None and self.last_failure is not None and self.success is None
+            if not corrected or repeated:
+                return
+            self._end_wait(event)
+        # A log may note the delivery after the reply. That reply still answers this request, unless it was
+        # a refusal and the partner now receives a different message: then the request is a correction.
+        early = self.early
+        if early is None or (early is self.last_failure and self.asked and not repeated):
+            early = None
+            if self.last_failure:
+                self.correction, self.receipt = event, None
+        self.waits.append(_Wait(event, reply=early, receipt=self.receipt))
+        self.early = None
+
+    def _end_wait(self, event: Obs) -> None:
+        if self.wait:
+            self.wait.ended_by = event
+
+
+def _has_content(event: Obs, step: StepDef) -> bool:
+    """Whether a reply says something about the business result. "In progress" or "unknown" does not."""
+    if not step.positive:
+        return event.technical_status is Tech.COMPLETED
+    return event.business_outcome not in (None, Out.UNKNOWN)
+
+
+def _fold_exchange(
     op_id: str,
     events: list[Obs],
     all_events: list[Obs],
@@ -264,105 +415,74 @@ def _fold_operation(
     observed_until: datetime,
     policy_at: PolicyAt,
 ) -> _Fold:
-    failures: dict[str, list[Obs]] = {}
-    wait_start: Obs | None = None
-    reply: Obs | None = None
-    success: Obs | None = None
-    correction: Obs | None = None
-    last_failure: Obs | None = None
-    request_step: StepDef | None = None
-
+    seen = _Progress()
     for event in events:
-        step = STEPS.get(event.step)
-        if step and step.kind is StepKind.REQUEST:
-            request_step = step
-        code = classify_failure(event, step)
-        if step and step.kind is StepKind.REPLY and wait_start and reply is None:
-            reply = event
-        if code is not None:
-            failures.setdefault(code, []).append(event)
-            last_failure, success, correction = event, None, None
-            if step and step.kind is StepKind.REQUEST:
-                wait_start, reply = None, None
-            continue
-        if step is None:
-            continue
-        if step.kind is StepKind.REQUEST:
-            # A repeated status of an answered request must not restart the wait; a corrected one must.
-            corrected = reply is not None and last_failure is not None and success is None
-            if event.technical_status is Tech.COMPLETED and (wait_start is None or corrected):
-                wait_start, reply = event, None
-                correction = event if last_failure else None
-        elif event.business_outcome in step.positive:
-            success = event
+        seen.add(event)
+
+    findings = []
+    for code, items in seen.failures.items():
+        # Each cause has its own recovery: a later, different failure does not take it away.
+        recovery = next((e for e in seen.successes if e.sort_key > items[-1].sort_key), None)
+        findings.append(
+            Finding(
+                code=code,
+                operation_id=op_id,
+                step=items[-1].step,
+                occurrences=tuple(Occurrence(e.event_id, e.occurred_at) for e in items),
+                evidence_ids=_evidence(code, items, seen.wait.start if seen.wait else None, all_events),
+                source_retry_count=max(e.attempt_no or 1 for e in items) - 1,
+                recovered_at=recovery.occurred_at if recovery else None,
+                recovery_event_id=recovery.event_id if recovery else None,
+                correction_event_id=seen.correction.event_id if seen.correction else None,
+            )
+        )
+
+    deadlines = []
+    for wait in seen.waits:
+        policy = policy_at(wait.start.occurred_at)
+        deadline = evaluate_deadline(op_id, wait, now=now, observed_until=observed_until, policy=policy)
+        deadlines.append(deadline)
+        code_missing = STEPS[wait.start.step].missing_reply_code
+        if deadline.breached_at and code_missing:
+            findings.append(
+                _overdue_finding(code_missing, wait, deadline, seen.answers, min(now, observed_until), policy)
+            )
 
     first, last = events[0], events[-1]
-    attempts = max((e.attempt_no or 1 for e in events), default=1)
-    retry_count = attempts - 1
-    findings = [
-        Finding(
-            code=code,
-            operation_id=op_id,
-            step=items[-1].step,
-            occurrences=tuple(Occurrence(e.event_id, e.occurred_at) for e in items),
-            evidence_ids=_evidence(code, items, wait_start, all_events),
-            source_retry_count=max(e.attempt_no or 1 for e in items) - 1,
-            recovered_at=success.occurred_at if success else None,
-            recovery_event_id=success.event_id if success else None,
-            correction_event_id=correction.event_id if correction else None,
-        )
-        for code, items in failures.items()
-    ]
-
-    deadline = None
-    if wait_start and request_step and request_step.reply_step:
-        policy = policy_at(wait_start.occurred_at)
-        deadline = evaluate_deadline(
-            op_id, wait_start, reply, now=now, observed_until=observed_until, policy=policy
-        )
-        if deadline.breached_at and request_step.missing_reply_code:
-            findings.append(_overdue_finding(request_step, deadline, now, observed_until, policy))
-
-    waiting = wait_start is not None and reply is None
-    state = _operation_state(failures, last_failure, success, correction, waiting, deadline, last)
+    current = deadlines[-1] if seen.wait else None
+    waiting = seen.wait is not None and seen.wait.reply is None and seen.receipt is None
     return _Fold(
         view=OperationView(
             operation_id=op_id,
             step=last.step,
-            state=state,
+            state=_operation_state(seen, waiting, current, last),
             started_at=first.occurred_at,
             last_event_at=last.occurred_at,
-            attempts=attempts,
-            ended_at=success.occurred_at if success else None,
+            attempts=max((e.attempt_no or 1 for e in events), default=1),
+            ended_at=seen.success.occurred_at if seen.success else None,
         ),
-        current_step=last.step,
         findings=findings,
-        deadline=deadline,
-        waiting_since=wait_start.occurred_at if waiting and wait_start else None,
-        retry_count=retry_count,
-        succeeded_step=STEPS.get(success.step) if success else None,
+        deadlines=deadlines,
+        waiting_since=seen.wait.start.occurred_at if waiting and seen.wait else None,
+        succeeded_step=STEPS.get(seen.success.step) if seen.success else None,
     )
 
 
 def _operation_state(
-    failures: dict[str, list[Obs]],
-    last_failure: Obs | None,
-    success: Obs | None,
-    correction: Obs | None,
-    waiting: bool,
-    deadline: DeadlineView | None,
-    last: Obs,
+    seen: _Progress, waiting: bool, deadline: DeadlineView | None, last: Obs
 ) -> BusinessStatus:
-    if success:
+    if seen.success:
         return BusinessStatus.COMPLETED
-    if last_failure and not correction:
-        if last_failure.business_outcome is Out.REJECTED:
+    if seen.last_failure and not seen.correction:
+        if seen.last_failure.business_outcome is Out.REJECTED:
             return BusinessStatus.REJECTED
         return BusinessStatus.BLOCKED
     if waiting:
         if deadline and deadline.state is DeadlineState.OBSERVATION_GAP:
             return BusinessStatus.UNKNOWN
         return BusinessStatus.WAITING_FOR_REPLY
+    if seen.receipt:
+        return BusinessStatus.UNKNOWN
     if last.technical_status in (Tech.CANCELLED, Tech.DISCARDED, Tech.ABANDONED, Tech.UNKNOWN):
         return BusinessStatus.UNKNOWN
     step = STEPS.get(last.step)
@@ -371,14 +491,55 @@ def _operation_state(
     return BusinessStatus.IN_PROGRESS
 
 
+def _merge_operations(views: list[OperationView]) -> list[OperationView]:
+    """One entry per operation id. If its exchanges disagree, the most serious state wins."""
+    merged: dict[str, OperationView] = {}
+    for view in views:
+        other = merged.get(view.operation_id)
+        if other is None:
+            merged[view.operation_id] = view
+            continue
+        latest = max(other, view, key=lambda v: (v.last_event_at, v.started_at))
+        open_end = other.ended_at is None or view.ended_at is None
+        merged[view.operation_id] = OperationView(
+            operation_id=view.operation_id,
+            step=latest.step,
+            state=min(other.state, view.state, key=SEVERITY.index),
+            started_at=min(other.started_at, view.started_at),
+            last_event_at=latest.last_event_at,
+            attempts=max(other.attempts, view.attempts),
+            ended_at=None if open_end else max(filter(None, (other.ended_at, view.ended_at))),
+        )
+    return list(merged.values())
+
+
+def _merge_findings(findings: list[Finding]) -> list[Finding]:
+    """One finding per operation and cause, recovered only when every part of it is."""
+    merged: dict[tuple[str, str], Finding] = {}
+    for finding in findings:
+        key = (finding.operation_id, finding.code)
+        other = merged.get(key)
+        if other is None:
+            merged[key] = finding
+            continue
+        latest = max(other, finding, key=lambda f: f.recovered_at or NOT_RECOVERED)
+        merged[key] = replace(
+            finding,
+            occurrences=tuple(
+                sorted({*other.occurrences, *finding.occurrences}, key=lambda o: (o.at, o.key))
+            ),
+            evidence_ids=tuple(dict.fromkeys((*other.evidence_ids, *finding.evidence_ids))),
+            source_retry_count=max(other.source_retry_count, finding.source_retry_count),
+            recovered_at=latest.recovered_at,
+            recovery_event_id=latest.recovery_event_id,
+            correction_event_id=finding.correction_event_id or other.correction_event_id,
+            escalated=other.escalated or finding.escalated,
+        )
+    return list(merged.values())
+
+
 def evaluate_deadline(
-    op_id: str,
-    start: Obs,
-    reply: Obs | None,
-    *,
-    now: datetime,
-    observed_until: datetime,
-    policy: Policy,
+    op_id: str, wait: _Wait, *, now: datetime, observed_until: datetime, policy: Policy
 ) -> DeadlineView:
     """Calendar duration in UTC. A reply exactly on the deadline is on time.
 
@@ -386,6 +547,10 @@ def evaluate_deadline(
     deadline, no matter whether a late reply is known or none. Otherwise the
     state is OBSERVATION_GAP, because lost visibility proves nothing about the partner.
     """
+    start = wait.start
+    reply = wait.reply or wait.receipt
+    if reply is None and wait.ended_by:
+        now = min(now, wait.ended_by.occurred_at)
     warn_at = start.occurred_at + policy.warn_after
     breach_at = start.occurred_at + policy.breach_after
     seen_until = min(now, observed_until)
@@ -405,6 +570,8 @@ def evaluate_deadline(
         state = DeadlineState.WARNING
     else:
         state = DeadlineState.RUNNING
+    if reply is None and wait.ended_by and state is not DeadlineState.OBSERVATION_GAP:
+        state = DeadlineState.CANCELLED  # nobody waits any more, but a proven breach stays in the history
     return DeadlineView(
         operation_id=op_id,
         step=start.step,
@@ -416,27 +583,28 @@ def evaluate_deadline(
         policy_version_id=policy.version_id,
         breached_at=breached_at,
         reply_event_id=reply.event_id if reply else None,
-        resolved_at=reply.occurred_at if reply else None,
+        resolved_at=max(reply.occurred_at, start.occurred_at) if reply else None,
     )
 
 
 def _overdue_finding(
-    step: StepDef, deadline: DeadlineView, now: datetime, observed_until: datetime, policy: Policy
+    code: str, wait: _Wait, deadline: DeadlineView, answers: list[Obs], seen_until: datetime, policy: Policy
 ) -> Finding:
-    assert step.missing_reply_code
     assert deadline.breached_at
-    evidence = [deadline.start_event_id]
-    if deadline.reply_event_id:
-        evidence.append(deadline.reply_event_id)
-    open_until = deadline.resolved_at or min(now, observed_until)
+    # A replaced wait never gets a reply of its own; the next answer of the partner ends the silence.
+    ended = wait.ended_by
+    reply = wait.reply or next((a for a in answers if ended and a.sort_key > ended.sort_key), None)
+    last_seen = wait.reply or wait.receipt or ended
+    open_until = min(seen_until, last_seen.occurred_at) if last_seen else seen_until
+    evidence = [deadline.start_event_id, *([reply.event_id] if reply else [])]
     return Finding(
-        code=step.missing_reply_code,
+        code=code,
         operation_id=deadline.operation_id,
         step=deadline.step,
         occurrences=(Occurrence(f"deadline:{deadline.start_event_id}", deadline.breached_at),),
         evidence_ids=tuple(evidence),
-        recovered_at=deadline.resolved_at,
-        recovery_event_id=deadline.reply_event_id,
+        recovered_at=reply.occurred_at if reply else None,
+        recovery_event_id=reply.event_id if reply else None,
         escalated=open_until >= deadline.started_at + policy.escalate_after,
     )
 

@@ -10,11 +10,37 @@ import re
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
 
 from app.domain.enums import BusinessOutcome, MarketRole, ProcessType, TechnicalStatus
 
 ExternalId = Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9._:#/-]+$")]
+
+MAX_VERSION = 2**31 - 1
+
+
+def _business_time(value: datetime) -> datetime:
+    if not 2000 <= value.year <= 2100:
+        raise ValueError("only years from 2000 to 2100 are supported")
+    return value.astimezone(UTC)
+
+
+def _storable(value: str) -> str:
+    if "\x00" in value:  # PostgreSQL cannot store it
+        raise ValueError("NUL characters are not allowed")
+    return value
+
+
+BusinessTime = Annotated[AwareDatetime, AfterValidator(_business_time)]
+FreeText = Annotated[str, AfterValidator(_storable)]
 
 
 class EventIn(BaseModel):
@@ -34,23 +60,36 @@ class EventIn(BaseModel):
     receiver_role: MarketRole | None = None
     sender_partner_id: ExternalId | None = None
     receiver_partner_id: ExternalId | None = None
-    occurred_at: AwareDatetime
-    source_version: Annotated[int, Field(ge=0)] | None = None
-    message_version: Annotated[int, Field(ge=1)] | None = None
+    occurred_at: BusinessTime
+    source_version: Annotated[int, Field(ge=0, le=MAX_VERSION)] | None = None
+    message_version: Annotated[int, Field(ge=1, le=MAX_VERSION)] | None = None
     technical_status: TechnicalStatus
-    raw_status: Annotated[str, Field(max_length=60)] | None = None
+    raw_status: Annotated[FreeText, Field(max_length=60)] | None = None
     business_outcome: BusinessOutcome | None = None
     http_status: Annotated[int, Field(ge=100, le=599)] | None = None
     error_code: Annotated[str, Field(max_length=60, pattern=r"^[A-Z0-9_-]+$")] | None = None
-    error: Annotated[str, Field(max_length=500)] | None = None
+    error: Annotated[FreeText, Field(max_length=500)] | None = None
     malo_id_present: bool | None = None
     melo_id_present: bool | None = None
     attempt_no: Annotated[int, Field(ge=1, le=1000)] | None = None
 
-    @field_validator("occurred_at")
-    @classmethod
-    def _to_utc(cls, value: datetime) -> datetime:
-        return value.astimezone(UTC)
+
+_TIME: TypeAdapter[datetime] = TypeAdapter(BusinessTime)
+
+
+def describe(error: ValidationError) -> str:
+    """Field name and error type only; the rejected value may be sensitive."""
+    first = error.errors(include_input=False, include_context=False)[0]
+    # An unknown field name was chosen by the sender, so it is not repeated either.
+    field = "" if first["type"] == "extra_forbidden" else ".".join(map(str, first["loc"]))
+    return f"{field}: {first['type']}".removeprefix(": ")
+
+
+def reported_time(payload: Any) -> datetime | None:
+    try:
+        return _TIME.validate_python(payload["occurred_at"])
+    except (KeyError, TypeError, ValidationError):
+        return None
 
 
 def canonical_payload(event: EventIn) -> dict[str, Any]:

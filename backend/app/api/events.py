@@ -53,3 +53,15 @@ async def receive_event(
         response.status_code = 200
         return IngestOut(result="DUPLICATE", event_id=event.event_id)
     return IngestOut(result="ACCEPTED", event_id=event.event_id)
+
+
+@router.post("/events/heartbeat", status_code=204)
+async def heartbeat(session: DbSession, source: Annotated[Source, Depends(service_source)]) -> Response:
+    """Everything that happened so far has been sent.
+
+    Without events nobody can tell a quiet sender from a broken one. A deadline is judged only while the
+    source has reported within the last five minutes, by an event or by this call.
+    """
+    workspace = await session.get_one(Workspace, source.workspace_id)
+    source.last_attempt_at = source.last_success_at = workspace_now(workspace)
+    return Response(status_code=204)

@@ -12,6 +12,7 @@ from datetime import timedelta
 from prometheus_client import start_http_server
 from sqlalchemy import delete, func, select
 
+from app.adapters.registry import readable_adapters
 from app.core.clock import workspace_now
 from app.core.config import get_settings
 from app.core.logging import log, setup_logging
@@ -27,7 +28,6 @@ logger = logging.getLogger(__name__)
 
 async def tick() -> None:
     settings = get_settings()
-    readable = ["demo", "cloud_integration"] if settings.cpi_live_enabled else ["demo"]
     async with transaction() as session:
         for workspace in await session.scalars(select(Workspace)):
             if await due_process_ids(session, workspace, limit=1):
@@ -38,11 +38,15 @@ async def tick() -> None:
             for source in await session.scalars(
                 select(Source).where(
                     Source.workspace_id == workspace.id,
-                    Source.adapter.in_(readable),
-                    Source.collection_state == CollectionState.ACTIVE,
+                    Source.adapter.not_in(("push", "jsonl")),
+                    Source.collection_state != CollectionState.PAUSED,
                     func.coalesce(Source.last_attempt_at, stale_before) <= stale_before,
                 )
             ):
+                if source.adapter not in readable_adapters():
+                    source.collection_state = CollectionState.NOT_CONFIGURED
+                    continue
+                source.collection_state = CollectionState.ACTIVE
                 await jobs.enqueue_collect(session, source)
 
 

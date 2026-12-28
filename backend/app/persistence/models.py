@@ -37,6 +37,7 @@ class Base(DeclarativeBase):
         dict[str, Any]: JSONB,
         list[Any]: JSONB,
         list[str]: ARRAY(String),
+        list[uuid.UUID]: ARRAY(UUID(as_uuid=True)),
         str: Text,
     }
 
@@ -116,7 +117,7 @@ class Partner(Scoped, Base):
     __tablename__ = "partners"
     partner_key: Mapped[str]
     name: Mapped[str]
-    role: Mapped[str]
+    role: Mapped[str | None]  # None: the source did not report it
     __table_args__ = (UniqueConstraint("workspace_id", "partner_key"),)
 
 
@@ -125,8 +126,8 @@ class Interface(Scoped, Base):
     interface_key: Mapped[str]
     name: Mapped[str]
     source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id"))
-    sender_role: Mapped[str]
-    receiver_role: Mapped[str]
+    sender_role: Mapped[str | None]
+    receiver_role: Mapped[str | None]
     __table_args__ = (UniqueConstraint("workspace_id", "interface_key"),)
 
 
@@ -150,6 +151,24 @@ class FetchAttempt(Scoped, Base):
     at: Mapped[datetime]
     recorded_at: Mapped[datetime] = mapped_column(server_default=func.now())
     __table_args__ = (Index("ix_fetch_attempts_source", "source_id", "recorded_at"),)
+
+
+class RejectedEntry(Scoped, Base):
+    """An entry that was read but does not fit the contract. It may have been the awaited reply, so it
+    limits the observation horizon until somebody acknowledges it. The content itself is never stored."""
+
+    __tablename__ = "rejected_entries"
+    source_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sources.id"))
+    reference: Mapped[str]  # position in the source or line of a file
+    error: Mapped[str]  # field name and error type only
+    occurred_at: Mapped[datetime]  # as reported, otherwise the oldest time the entry can stand for
+    recorded_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    acknowledged_at: Mapped[datetime | None]
+    acknowledged_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    __table_args__ = (
+        UniqueConstraint("source_id", "reference"),
+        Index("ix_rejected_open", "workspace_id", postgresql_where=text("acknowledged_at IS NULL")),
+    )
 
 
 class InboxEvent(Scoped, Base):
@@ -195,6 +214,8 @@ class Process(Scoped, Base):
     last_error_code: Mapped[str | None]
     malo_id_known: Mapped[bool | None]
     needs_review: Mapped[bool] = mapped_column(default=False)
+    # Sources that must be readable before a missing reply may be called missing.
+    observed_by: Mapped[list[uuid.UUID]] = mapped_column(default=list, server_default="{}")
     version: Mapped[int] = mapped_column(default=1)
     __table_args__ = (
         UniqueConstraint("workspace_id", "process_key"),
@@ -236,6 +257,7 @@ class Message(Scoped, Base):
     last_observed_at: Mapped[datetime]
     observation_count: Mapped[int]
     needs_review: Mapped[bool] = mapped_column(default=False)
+    last_follow_up_at: Mapped[datetime | None]  # last time an unfinished status was asked for again
     __table_args__ = (
         UniqueConstraint("workspace_id", "source_id", "message_id"),
         Index("ix_message_list", "workspace_id", "first_observed_at", "id"),
@@ -560,11 +582,12 @@ class Report(Scoped, Base):
     sha256: Mapped[str]
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime]
+    recorded_at: Mapped[datetime] = mapped_column(server_default=func.now())
     __table_args__ = (UniqueConstraint("workspace_id", "report_key"),)
 
 
 class AuditEvent(Base):
-    """Append-only: a trigger in the migration rejects UPDATE and DELETE."""
+    """Append-only: a trigger in the migration rejects UPDATE, DELETE and TRUNCATE."""
 
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)

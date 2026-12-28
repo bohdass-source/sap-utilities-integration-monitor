@@ -12,6 +12,7 @@ from app.domain.catalog import get_rule, load_catalog
 from app.domain.enums import (
     ACTIVE_INCIDENT_STATUSES,
     BusinessStatus,
+    DeadlineState,
     IncidentStatus,
     Priority,
     ResolutionKind,
@@ -20,7 +21,7 @@ from app.domain.enums import (
 )
 from app.domain.errors import Conflict, Forbidden, NotFound, Unprocessable
 from app.domain.incident_states import TRANSITIONS
-from app.domain.projection import Finding, Occurrence
+from app.domain.projection import Finding, Occurrence, ProcessView
 from app.persistence.models import (
     Assignment,
     Incident,
@@ -156,27 +157,35 @@ async def reconcile_process(
     session: AsyncSession,
     workspace: Workspace,
     process: Process,
-    findings: Sequence[Finding],
+    view: ProcessView,
     incidents: list[Incident],
     now: datetime,
 ) -> None:
     """Bring the stored episodes in line with the findings of a fresh projection.
 
-    Every occurrence belongs to exactly one episode. A new occurrence joins the active episode; after a
-    decision it opens a linked one, unless it happened before that decision (a late copy of old facts).
+    Every occurrence belongs to exactly one episode. A new occurrence joins the active episode. After a
+    decision it opens a linked one if it happened after the recovery the decision was based on, or after the
+    decision itself if no recovery was observed. Anything older is a late report of the facts decided on.
     """
     replay = workspace.clock_mode == "demo"
     seen: set[str] = set()
-    for finding in findings:
+    for finding in view.findings:
         key = f"process:{process.process_key}:{finding.operation_id}:{finding.code}"
         seen.add(key)
         episodes = sorted((i for i in incidents if i.aggregation_key == key), key=lambda i: i.episode_no)
+        if not episodes and (moved := _under_other_operation(incidents, finding)):
+            moved.aggregation_key, moved.operation_id = key, finding.operation_id
+            moved.version += 1
+            add_event(session, moved, "OPERATION_ASSIGNED", now, comment=f"Schritt: {finding.operation_id}")
+            episodes = [moved]
         known = {occurrence for episode in episodes for occurrence in episode.occurrence_ids}
         for occurrence in finding.occurrences:
             if occurrence.key in known:
                 continue
             latest = episodes[-1] if episodes else None
-            ended = latest.ended_at if latest and not is_active(latest) else None
+            ended = None
+            if latest and latest.ended_at and not is_active(latest):
+                ended = min(latest.ended_at, latest.recovered_at or latest.ended_at)
             if latest is None or (ended is not None and occurrence.at > ended):
                 latest = await _open_episode(
                     session,
@@ -185,7 +194,7 @@ async def reconcile_process(
                     code=finding.code,
                     source_id=process.source_id,
                     occurrences=[occurrence],
-                    opened_at=occurrence.at if replay else now,
+                    opened_at=min(occurrence.at, now) if replay else now,
                     previous=latest,
                     process=process,
                     finding=finding,
@@ -204,7 +213,7 @@ async def reconcile_process(
         orphaned = incident.aggregation_key.startswith("process:") and incident.aggregation_key not in seen
         if orphaned and is_active(incident) and incident.recovered_at is None:
             incident.recovered_at = now
-            incident.recovery_note = "Neu bewertet: Eine verspätet eingegangene Meldung widerlegt den Befund."
+            incident.recovery_note = _revision_note(incident, view)
             incident.version += 1
             add_event(session, incident, "FINDING_REVISED", now, comment=incident.recovery_note)
             audit.record(
@@ -216,6 +225,26 @@ async def reconcile_process(
                 incident.incident_key,
                 now,
             )
+
+
+def _under_other_operation(incidents: Sequence[Incident], finding: Finding) -> Incident | None:
+    """The same occurrences, reported before it was known which operation they belong to."""
+    keys = {occurrence.key for occurrence in finding.occurrences}
+    return next(
+        (
+            i
+            for i in incidents
+            if i.rule_code == finding.code and is_active(i) and keys.intersection(i.occurrence_ids)
+        ),
+        None,
+    )
+
+
+def _revision_note(incident: Incident, view: ProcessView) -> str:
+    in_time = {f"deadline:{d.start_event_id}" for d in view.deadlines if d.state is DeadlineState.MET}
+    if in_time.intersection(incident.occurrence_ids):
+        return "Neu bewertet: Eine verspätet eingegangene Meldung widerlegt den Befund."
+    return "Neu bewertet: Der Befund ist nach den aktuellen Meldungen nicht mehr belegt."
 
 
 async def _refresh_episode(
@@ -265,8 +294,9 @@ async def raise_conflict(
         latest.occurrence_ids = [*latest.occurrence_ids, occurrence.key]
         latest.occurrence_count += 1
         latest.version += 1
+        audit.publish(session, workspace.id, "incident", latest.id)
         return
-    opened = occurrence.at if workspace.clock_mode == "demo" else now
+    opened = min(occurrence.at, now) if workspace.clock_mode == "demo" else now
     incident = await _open_episode(
         session,
         workspace,
@@ -308,7 +338,9 @@ async def report_source_outage(
         incident.occurrence_ids = [*incident.occurrence_ids[-99:], occurrence.key]
         incident.occurrence_count += 1
         incident.last_occurrence_at = now
-        incident.version += 1
+        # One more failed read changes nothing a decision depends on, so the version stays. Otherwise every
+        # poll during an outage would refuse the commands of the people who handle it.
+        audit.publish(session, workspace.id, "incident", incident.id)
     await refresh_affected(session, incident, source)
 
 
@@ -316,7 +348,8 @@ async def refresh_affected(session: AsyncSession, incident: Incident, source: So
     affected = list(
         await session.scalars(
             select(Process.id).where(
-                Process.source_id == source.id,
+                Process.workspace_id == source.workspace_id,
+                Process.observed_by.contains([source.id]),
                 Process.business_status.not_in(
                     (BusinessStatus.COMPLETED, BusinessStatus.REJECTED, BusinessStatus.BLOCKED)
                 ),
