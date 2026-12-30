@@ -148,7 +148,6 @@ Measured results of both profiles are in [docs/demo-results.md](docs/demo-result
 - The runbook search still offers unrelated runbooks for some questions, see the measured refusal rate in
   [docs/ai.md](docs/ai.md).
 - Continuous integration is written but has never run on a remote server.
-- There is no license yet. The owner has to choose one; until then all rights are reserved.
 
 ## Documentation
 
@@ -162,3 +161,7 @@ German project documents: [Lastenheft](docs/de/Lastenheft.md) · [Pflichtenheft]
 [Ist-Analyse](docs/de/Ist-Analyse.md) · [Soll-Konzept](docs/de/Soll-Konzept.md) ·
 [Testkonzept](docs/de/Testkonzept.md) · [Benutzerhandbuch](docs/de/Benutzerhandbuch.md) ·
 [Demo-Leitfaden](docs/de/Demo-Leitfaden.md)
+
+## License
+
+[MIT](LICENSE)

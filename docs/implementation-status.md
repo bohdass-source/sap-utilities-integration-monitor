@@ -57,7 +57,6 @@ were only tested, not reviewed again. No person has reviewed the code.
 - Everything in one workspace is processed one after the other. If thousands of messages share one correlation id,
   each further one takes some tenths of a second (0.2 s with 3,000).
 - Sign-in uses local accounts. Single sign-on is not part of this version.
-- No license was chosen; that is a decision of the owner.
 
 ## Next step
 
