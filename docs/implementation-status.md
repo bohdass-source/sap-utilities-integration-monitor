@@ -1,7 +1,8 @@
 # Implementation status
 
-Version 0.1.0, 2026-12-28. Only commands that were really run are listed as passed. All of them ran on one local
-computer (Apple M4, macOS, Docker 29.8.0). Rows marked with 1 were run on 2026-12-27, before the review, and not again.
+Version 0.1.0, 2027-01-01. Only commands that were really run are listed as passed. Except for the last two rows, they
+ran on one local computer (Apple M4, macOS, Docker 29.8.0) between 2026-12-28 and 2026-12-30. Rows marked with 1 were
+run there on 2026-12-27, before the review, and not again.
 
 | Phase | State | Evidence |
 |---|---|---|
@@ -24,10 +25,11 @@ computer (Apple M4, macOS, Docker 29.8.0). Rows marked with 1 were run on 2026-1
 | `npm run lint`, `typecheck`, `test` (30), `build` | passed; the build is part of the image |
 | Playwright on the running stack | 27 passed, 0 skipped, two runs |
 | `npm audit --omit=dev` | 0 vulnerabilities |
-| `pip-audit` (1) | nothing except CVE-2026-137940, ignored with a reason in the workflow |
-| `gitleaks` (1) | findings only in `.env` and the build cache; both are ignored by Git |
+| `pip-audit` | nothing except CVE-2026-137940, ignored with a reason in the workflow |
+| `gitleaks` on the whole Git history | no leaks |
 | Start without Docker as in `operations.md` (1) | passed, sign-in and case checked over HTTP |
-| Remote CI | **not run**. The workflow has never been executed on a server |
+| GitHub Actions after a push, 2027-01-01 | passed: backend, frontend, packages, secrets, quick profile, 3 browser tests |
+| GitHub Actions with the option `full`, 2027-01-01 | passed: the same with the full profile and all 27 browser tests |
 
 ## Independent review
 
@@ -60,5 +62,5 @@ were only tested, not reviewed again. No person has reviewed the code.
 
 ## Next step
 
-Publish to a repository and run the workflow there once. After that, check the SAP Cloud Integration adapter against
-a test tenant, beginning with the two unconfirmed points in [sources.md](sources.md).
+Check the SAP Cloud Integration adapter against a test tenant, beginning with the two unconfirmed points in
+[sources.md](sources.md).

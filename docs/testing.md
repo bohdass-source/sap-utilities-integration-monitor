@@ -86,5 +86,5 @@ most two complete runs per minute are possible. Do not raise the limit for tests
 
 For every push and pull request, `.github/workflows/ci.yml` runs the backend and frontend checks, a check for
 vulnerable packages and secrets, the quick profile and the short browser selection (`test:smoke`). The full
-profile and all browser tests are a manual run with the option `full`. **The workflow has not run on a remote
-server yet.** Local results are in [implementation-status.md](implementation-status.md).
+profile and all browser tests are a manual run with the option `full`. The results of the local runs and of the
+runs on GitHub are in [implementation-status.md](implementation-status.md).

@@ -147,7 +147,6 @@ Measured results of both profiles are in [docs/demo-results.md](docs/demo-result
 - The login limit counts inside one API process. Several API replicas would need a shared counter.
 - The runbook search still offers unrelated runbooks for some questions, see the measured refusal rate in
   [docs/ai.md](docs/ai.md).
-- Continuous integration is written but has never run on a remote server.
 
 ## Documentation
 
